@@ -133,8 +133,17 @@ class App:
 
     def tool(self, t): self.pg.click(f"[data-t={t}]")
     def page_box(self, i=0):
-        loc = self.pg.locator(".pg").nth(i); loc.wait_for(state="visible"); loc.scroll_into_view_if_needed()
-        return loc.bounding_box()
+        # The progressive layout may replace a page element between finding it and scrolling to it:
+        # look it up again (a few times) instead of failing on a detached element.
+        for attempt in range(5):
+            try:
+                loc = self.pg.locator(".pg").nth(i); loc.wait_for(state="visible"); loc.scroll_into_view_if_needed(timeout=5000)
+                self.idle(); box = loc.bounding_box()
+                if box: return box
+            except Exception:
+                if attempt == 4: raise
+            time.sleep(0.3)
+        raise AssertionError(f"page {i} has no box")
 
     def stroke(self, i=0, y=None):
         self.tool("pen"); b = self.page_box(i); y = b["height"] * 0.4 if y is None else y
