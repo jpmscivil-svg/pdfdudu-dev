@@ -72,7 +72,7 @@ def outcome(app):
     if app.ev("(__saves||[]).length"):
         return app.saved(1)[1]
     if app.pg.locator("#mAsk.show").count():
-        assert not app.pg.locator(".choice", has_text="Guardar mesmo assim").count(), (
+        assert not app.pg.locator(".choice", has_text=re.compile(r"Save anyway|Guardar mesmo assim", re.I)).count(), (
             "A structurally unsafe rebuild must not offer an override"
         )
         return None
@@ -258,3 +258,95 @@ def test_gpt_r08_privacy_copy_cannot_lose_all_body_text(web, tmp_path):
     data = outcome(web)
     assert data is None, "Privacy cleaner accepted a valid PDF whose entire body text disappeared"
     assert "KEEP THIS LEGAL CONTRACT TEXT" in PdfReader(str(original)).pages[0].extract_text()
+
+
+# PDF Dudu 1.4.4: independent UI regressions, expected red on ef98422.
+def test_gpt_g01_markdown_unverified_save_must_not_claim_success(androidbin, tmp_path):
+    a = androidbin
+    writer = PdfWriter()
+    text_page(writer, "MARKDOWN CONFIRMATION CONTROL")
+    a.open(fixture(tmp_path, "markdown-confirmation.pdf", writer))
+    a.ev("window.__saveResult='saved_unverified'")
+    a.menu("Export text")
+    a.pg.wait_for_function("(__saves||[]).length===1", timeout=20000)
+    a.idle()
+    name, data = a.saved(1)
+    assert name.endswith(".md") and b"MARKDOWN CONFIRMATION CONTROL" in data
+    state = a.ev("""() => ({
+      title: document.querySelector('#mInfo.show #iTitle')?.textContent || '',
+      body: document.querySelector('#mInfo.show #iBody')?.textContent || '',
+      toast: document.querySelector('#toast.show')?.textContent || ''
+    })""")
+    assert re.search(r"not confirmed|unverified|not sure|could not confirm|cannot confirm", 
+                     state["title"] + " " + state["body"], re.I), state
+    assert not re.search(r"^Text exported|^Exported|^Saved:", state["toast"], re.I), state
+
+
+def test_gpt_g02_markdown_partial_write_must_disclose_possible_file(androidbin, tmp_path):
+    a = androidbin
+    writer = PdfWriter()
+    text_page(writer, "PARTIAL WRITE CONTROL")
+    a.open(fixture(tmp_path, "markdown-partial.pdf", writer))
+    a.ev("window.__saveResult='partial'")
+    a.menu("Export text")
+    a.pg.wait_for_function("(__saves||[]).length===1", timeout=20000)
+    a.idle()
+    a.pg.wait_for_selector("#mInfo.show")
+    state = a.pg.text_content("#iTitle") + " " + a.pg.text_content("#iBody")
+    assert re.search(r"partial|halfway|incomplete", state, re.I), state
+
+
+def test_gpt_g03_pages_actions_fit_at_412px(androidbin, tmp_path):
+    a = androidbin
+    writer = PdfWriter()
+    for i in range(12):
+        writer.add_blank_page(200, 200)
+    a.open(fixture(tmp_path, "pages-toolbar.pdf", writer))
+    a.pg.set_viewport_size({"width": 412, "height": 800})
+    a.pg.click("#vPages")
+    a.pg.get_by_role("button", name="Select", exact=True).click()
+    a.pg.get_by_role("button", name="All", exact=True).click()
+    result = a.ev("""() => {
+      const g=document.getElementById('gbar'), r=g.getBoundingClientRect();
+      return {width:g.clientWidth, scrollWidth:g.scrollWidth,
+        buttons:[...g.querySelectorAll('button')].map(b=>{
+          const q=b.getBoundingClientRect();
+          return {label:b.textContent, left:q.left, right:q.right,
+                  fullyVisible:q.left>=r.left-1 && q.right<=r.right+1};
+        })};
+    }""")
+    assert {"Extract","Print","Rotate","Delete"} <= {b["label"] for b in result["buttons"]}
+    # Brief section 3.5 explicitly requests no clipping at 412px.
+    assert all(b["fullyVisible"] for b in result["buttons"]), result
+
+
+def test_gpt_g04_recovered_merge_preserves_original_source_names(web, tmp_path):
+    a = web
+    first = PdfWriter()
+    text_page(first, "FIRST SOURCE")
+    second = PdfWriter()
+    text_page(second, "SECOND SOURCE")
+    a.open(fixture(tmp_path, "alpha-source.pdf", first))
+    a.pg.set_input_files("#fMerge", str(fixture(tmp_path, "beta-source.pdf", second)))
+    a.pg.wait_for_function("__dudu.S.srcs.length===2 && __dudu.S.pages.length===2")
+    a.idle()
+    before = a.ev("__dudu.S.srcs.map(x=>x.name)")
+    assert before == ["alpha-source.pdf", "beta-source.pdf"], before
+    a.stroke()
+    a.pg.wait_for_function("""async () => {
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('pdfdudu',1);
+        r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+      try {
+        return await new Promise((resolve,reject)=>{const t=db.transaction('kv','readonly');
+          const r=t.objectStore('kv').get('state');
+          r.onsuccess=()=>resolve(r.result?.srcs?.length===2 && r.result.pages.some(p=>p.ann.length));
+          r.onerror=()=>reject(r.error);});
+      } finally {db.close();}
+    }""", timeout=15000)
+    a.pg.reload()
+    a.pg.wait_for_selector("#mAsk.show")
+    assert "Recover your work?" in a.pg.text_content("#aTitle")
+    a.pg.locator("#mAsk.show .choice", has_text="Recover").click()
+    a.pg.wait_for_function("__dudu.S.srcs.length===2 && __isDirty() && !document.querySelector('#mAsk.show')")
+    after = a.ev("__dudu.S.srcs.map(x=>x.name)")
+    assert after == before, f"Source identity changed after recovery: {before} -> {after}"
