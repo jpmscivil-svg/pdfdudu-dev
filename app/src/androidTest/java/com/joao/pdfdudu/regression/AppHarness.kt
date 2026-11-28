@@ -16,7 +16,13 @@ class AppHarness : AutoCloseable {
     private val testCtx = InstrumentationRegistry.getInstrumentation().context
     val scenario: ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
 
-    init { check(waitFor("!!(window.__dudu && !window.__dudu.op && document.querySelectorAll('.pg').length && window.AndroidBin)", 90)) { "editor did not start (or no binary channel)" } }
+    init {
+        check(waitFor("!!(window.__dudu && !window.__dudu.op && document.querySelectorAll('.pg').length && window.AndroidBin)", 90)) { "editor did not start (or no binary channel)" }
+        // and Android has heard the page's ready() (until then results are shown as a toast, not sent to the page)
+        var ready = false; val until = System.currentTimeMillis() + 30_000
+        while (!ready && System.currentTimeMillis() < until) { scenario.onActivity { ready = it.testJsReady() }; if (!ready) Thread.sleep(100) }
+        check(ready) { "Android never received the page's ready()" }
+    }
 
     fun eval(js: String, secs: Long = 60): String {
         var out = "null"; val l = CountDownLatch(1)

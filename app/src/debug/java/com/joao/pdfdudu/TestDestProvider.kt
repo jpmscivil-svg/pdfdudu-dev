@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 //   negative  – has bytes, SIZE -1            nonempty – has bytes, SIZE correct
 //   zerolie   – has bytes, SIZE 0 (stale)     nullempty – empty, SIZE null
 //   unreadable – empty, SIZE 0, cannot be opened for reading    empty – empty, SIZE 0 (the only provable case)
+// The cursor ignores the projection and puts DISPLAY_NAME first, as some real providers do.
 // Every open for writing is counted, so the gate can prove nothing was opened for writing when it must not be.
 class TestDestProvider : ContentProvider() {
     companion object {

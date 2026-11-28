@@ -526,7 +526,8 @@ class MainActivity : Activity() {
     // Limit: this is check-then-write; another app writing to the same document at the same instant is not excluded.
     private fun destinationState(uri: Uri): String {
         if (uri.scheme == "file") return runCatching { File(uri.path!!).let { if (!it.exists() || it.length() == 0L) "empty" else "exists" } }.getOrDefault("unprovable")
-        val size = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null } }.getOrNull()
+        val size = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c -> val i = c.getColumnIndex(OpenableColumns.SIZE)   // by name: some providers ignore the projection
+            if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null } }.getOrNull()
         if (size != null && size > 0L) return "exists"
         val probe = runCatching { contentResolver.openInputStream(uri)?.use { it.read() } }.getOrNull()   // null: not readable
         return when { probe != null && probe >= 0 -> "exists"; size == 0L && probe == -1 -> "empty"; else -> "unprovable" }
@@ -569,6 +570,7 @@ class MainActivity : Activity() {
     fun testCompleteSave(target: File): Boolean { if (!debuggable || pendingSave == null) return false; writeSave(Uri.fromFile(target)); return true }
     fun testSendBinStatus(): Map<String, String> = if (debuggable) HashMap(binDone) else emptyMap()
     fun testHasPendingSave(): Boolean = debuggable && pendingSave != null
+    fun testJsReady(): Boolean = debuggable && jsReady
 
 
     private fun shareFile(name: String, file: File) {
