@@ -42,8 +42,8 @@ def test_bottom_bar_keeps_seven_editing_tools_on_screen_and_scrolls_to_document_
     insp.scroll_into_view_if_needed()
     b = insp.bounding_box()
     assert b["x"] + b["width"] <= nav["x"] + nav["width"] + 1
-    assert not web.ev("document.getElementById('tools').classList.contains('fade')") or web.ev(
-        "(()=>{const n=document.getElementById('tools'); return n.scrollLeft+n.clientWidth<n.scrollWidth-4})()")
+    # the edge fade follows the scroll position (scroll events are async: wait until it has caught up)
+    pg.wait_for_function("(()=>{const n=document.getElementById('tools'); return n.classList.contains('fade') === (n.scrollLeft+n.clientWidth < n.scrollWidth-4)})()", timeout=5000)
 
 
 def test_android_only_tools_hidden_in_browser_shown_on_android(web, android):
