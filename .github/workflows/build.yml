@@ -93,8 +93,9 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           APK=app/build/outputs/apk/release/app-release.apk
           "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
-          # Same certificate as every earlier version, or updates would not install
-          grep -q "SHA-256 digest: f31a833cfd1c758b3ecd211c9a9225e49a5205f930a3dba40bd978e84f9888e9" certs.txt || { echo "Certificado inesperado"; exit 1; }
+          # Signing key since 1.4 (new key, 28 Nov 2026: the old one's password was lost). Every later version must
+          # match it, or updates will not install over 1.4.
+          grep -q "SHA-256 digest: 6dcd89d070c51adcfd01b229583df3264c2acceae9769ec10212f243440420a8" certs.txt || { echo "Certificado inesperado"; exit 1; }
           # The app itself must never gain internet access
           "$BT/aapt2" dump permissions "$APK" | tee perms.txt
           if grep -q "android.permission.INTERNET" perms.txt; then echo "INTERNET apareceu no manifest"; exit 1; fi
