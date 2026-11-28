@@ -158,7 +158,19 @@ class App:
         self.pg.mouse.move(b["x"] + x1, b["y"] + y1, steps=5); self.pg.mouse.up()
 
     def menu(self, label):
-        self.pg.click("#bMenu"); self.pg.locator(".choice", has_text=label).click()
+        # 1.4.1: document tools are in the bottom bar (labelled by aria-label), files in the folder menu,
+        # look and "about" in the ⋯ menu. Same entry point for every test.
+        btn = self.pg.locator(f'#tools button[data-a][aria-label*="{label}"]:not([hidden])')
+        if btn.count():
+            btn.first.scroll_into_view_if_needed(); btn.first.click(); return
+        for opener in ("#bMenu", "#bMore"):
+            self.pg.click(opener)
+            item = self.pg.locator("#mAsk.show .choice", has_text=label)
+            try: item.first.wait_for(state="visible", timeout=1500)
+            except Exception: pass
+            if item.count(): item.first.click(); return
+            self.pg.click("#aCancel"); self.pg.wait_for_function("!document.querySelector('#mAsk.show')", timeout=5000)
+        raise AssertionError(f"no menu entry or tool called {label!r}")
 
     def saved(self, n, path=None):
         self.pg.wait_for_function(f"(window.__saves||[]).length>={n}", timeout=20000)

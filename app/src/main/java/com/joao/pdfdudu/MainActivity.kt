@@ -681,6 +681,19 @@ class MainActivity : Activity() {
             }
         }
 
+        // "Sobre": installed version, e.g. "1.4.1 (build 1022)"
+        @JavascriptInterface
+        fun version(): String = runCatching {
+            val p = packageManager.getPackageInfo(packageName, 0); "${p.versionName} (build ${p.longVersionCode})" }.getOrDefault("")
+
+        // The app has no internet access: the releases page opens in the browser. The address is fixed here, never
+        // taken from the page.
+        @JavascriptInterface
+        fun openReleases() {
+            main.post { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                .onFailure { Toast.makeText(this@MainActivity, "Não encontrei um browser para abrir a página", Toast.LENGTH_LONG).show() } }
+        }
+
         @JavascriptInterface
         fun theme(dark: Boolean) {
             main.post { if (alive) web.setBackgroundColor(if (dark) DARK else Color.WHITE) }
@@ -862,6 +875,7 @@ class MainActivity : Activity() {
         private const val BIN_CHUNK_MAX = 4 * 1024 * 1024
         private const val BIN_IDLE_MS = 30_000L
         // Lab instrumentation only (debuggable builds): saves go to this file instead of the system picker
+        const val RELEASES_URL = "https://github.com/jpmscivil-svg/pdfdudu-dev/releases/latest"
         @JvmStatic @Volatile var testSaveTarget: File? = null
         @JvmStatic @Volatile var testSaveUri: Uri? = null          // Android gate: a content:// destination (debug-only test provider)
         @JvmStatic @Volatile var testHoldSave = false

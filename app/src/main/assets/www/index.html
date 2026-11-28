@@ -80,7 +80,7 @@ body.gedit .th [data-a=o]{visibility:hidden}
 .th .mv{display:none;gap:2px}body.gedit .th .mv{display:inline-flex}
 .th .grip{display:none;position:absolute;top:6px;left:6px;width:44px;height:44px;align-items:center;justify-content:center;border-radius:10px;background:var(--bar);color:var(--acc);font-size:24px;line-height:1;z-index:2;touch-action:none;cursor:grab}
 body.gedit .th .grip{display:flex}
-body.locked #tools,body.locked #bMenu,body.locked #bSave,body.locked #bShare,body.locked #bUndo{pointer-events:none;opacity:.5}
+body.locked #tools,body.locked #bMenu,body.locked #bMore,body.locked #bSave,body.locked #bShare,body.locked #bUndo{pointer-events:none;opacity:.5}
 .th b{font-size:14px;color:var(--mut);font-weight:600}
 #opts{display:none;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);overflow-x:auto}
 #opts.show{display:flex}
@@ -93,8 +93,13 @@ select{min-height:40px;border-radius:10px;border:1px solid var(--line);backgroun
 .chipb{background:var(--chip);font-weight:600;white-space:nowrap}
 .chipb.red{color:var(--accT)}
 .chipb.save{background:var(--acc);color:var(--accInk)}
-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--bar);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
-nav button{flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--barMut);min-height:54px;min-width:0;padding:4px 0}
+/* Bottom bar: the 7 editing tools fill the width; swipe left for the document tools */
+nav{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;background:var(--bar);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
+nav::-webkit-scrollbar{display:none}
+nav.fade{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent);mask-image:linear-gradient(90deg,#000 86%,transparent)}
+nav button{flex:0 0 calc(100% / 7);scroll-snap-align:start;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--barMut);min-height:54px;min-width:0;padding:4px 0}
+nav button[hidden]{display:none}
+nav .sep{flex:0 0 1px;margin:10px 4px;background:var(--barMut);opacity:.35}
 nav button.on{color:var(--acc);background:#ffffff14}
 #toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;text-align:center}
 #toast.show{opacity:1}
@@ -203,15 +208,22 @@ details{margin:10px 0}summary{font-weight:700;cursor:pointer;min-height:40px;dis
 <symbol id="i-rot" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
 <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
 <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></symbol>
+<symbol id="i-ocr" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M12 9v7"/></symbol>
+<symbol id="i-inspect" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3l5 5v2M14 3v5h5"/><circle cx="16.5" cy="16.5" r="3"/><path d="m18.7 18.7 2.3 2.3"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5zM14 3v5h5M9 13h6M9 17h4"/></symbol>
 <symbol id="i-del" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
 </svg>
 
 <header>
   <button id="bClose" aria-label="Fechar PDF" title="Fechar PDF"><svg class="i"><use href="#i-x"/></svg></button>
   <span id="name">exemplo.pdf</span>
-  <button id="bMenu" aria-label="Abrir, juntar ou digitalizar" title="Abrir, juntar ou digitalizar"><svg class="i"><use href="#i-open"/></svg></button>
+  <button id="bMenu" aria-label="Ficheiro: abrir, juntar ou fechar" title="Ficheiro"><svg class="i"><use href="#i-open"/></svg></button>
   <button id="bShare" aria-label="Partilhar" title="Partilhar" hidden><svg class="i"><use href="#i-share"/></svg></button>
   <button class="save" id="bSave">Guardar</button>
+  <button id="bMore" aria-label="Mais: aspeto e sobre a app" title="Mais"><svg class="i"><use href="#i-more"/></svg></button>
 </header>
 <div class="sub">
   <div class="seg"><button id="vDoc" class="on">Documento</button><button id="vPages">Páginas</button></div>
@@ -236,6 +248,12 @@ details{margin:10px 0}summary{font-weight:700;cursor:pointer;min-height:40px;dis
   <button data-t="wo"><svg class="i"><use href="#i-wo"/></svg>Tapar</button>
   <button data-t="img"><svg class="i"><use href="#i-img"/></svg>Imagem</button>
   <button data-t="move"><svg class="i"><use href="#i-move"/></svg>Mover</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button data-a="scan" aria-label="Digitalizar com a câmara"><svg class="i"><use href="#i-scan"/></svg>Digitalizar</button>
+  <button data-a="ocr" aria-label="Reconhecer texto (OCR)" hidden><svg class="i"><use href="#i-ocr"/></svg>OCR</button>
+  <button data-a="inspect" aria-label="Inspetor e otimização"><svg class="i"><use href="#i-inspect"/></svg>Inspetor</button>
+  <button data-a="print" aria-label="Imprimir" hidden><svg class="i"><use href="#i-print"/></svg>Imprimir</button>
+  <button data-a="md" aria-label="Exportar texto (.md)"><svg class="i"><use href="#i-export"/></svg>Exportar</button>
 </nav>
 
 <input type="file" id="fOpen" accept="application/pdf,.pdf" hidden>

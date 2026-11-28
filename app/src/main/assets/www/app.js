@@ -486,10 +486,10 @@ function resizeSel(f){
 function setTool(t){
   S.tool=t; const prev=S.sel; S.sel=null; if(prev) drawOv(prev.i);
   document.body.className = document.body.className.replace(/\bt-\w+|\bdraw\b/g,'').trim() + ` t-${t}` + (t!=='view'?' draw':'');
-  document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  document.querySelectorAll('#tools button[data-t]').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
   V.forEach((v,i)=>drawOv(i)); opts();
 }
-document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+document.querySelectorAll('#tools button[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
 const btn = (label, cls, fn) => { const b=document.createElement('button'); b.className='chipb'+(cls?' '+cls:''); b.textContent=label; b.onclick=fn; return b; };
 function opts(){
   const o=$('opts'), t=S.tool; o.textContent=''; let show=true;
@@ -1386,20 +1386,46 @@ function applyTheme(){
 }
 darkMQ.addEventListener?.('change', applyTheme); applyTheme();
 async function chooseTheme(){ const keys=Object.keys(THEMES), t=await ask('Aspeto','As páginas do PDF ficam sempre brancas, como papel.', keys.map(x=>[THEMES[x],'',x===theme])); if (t>=0){ theme=keys[t]; try { localStorage.setItem('pdfdudu-theme',theme); } catch {} applyTheme(); } }
+// Folder: files only. Document tools live in the bottom bar (swipe left); look and "about" in the ⋯ menu.
 $('bMenu').onclick = async () => {
   const items=[
     ['Abrir PDF','Substitui o documento atual', ()=>$('fOpen').click()],
     ['Juntar outro PDF','Acrescenta as páginas no fim', ()=>$('fMerge').click()],
-    ['Digitalizar com a câmara','Fotografa folhas e cria um PDF', scanOpen],
-    AB?.ocr && ['Reconhecer texto (OCR)','Torna pesquisáveis as páginas digitalizadas', runOcr],
-    ['Exportar texto (.md)','O texto de todas as páginas num ficheiro Markdown', exportMd],
-    !S.sample && ['Inspetor e otimização','Propriedades, metadados, privacidade e reduzir o tamanho', chooseInspect],
-    AB?.print && ['Imprimir','Impressoras ou "Guardar como PDF" do Android', ()=>deliver(S.pages, outName(), 'print')],
-    ['Aspeto: '+THEMES[theme],'Claro, escuro ou automático', chooseTheme],
     !S.sample && ['Fechar PDF','Volta ao ecrã inicial', closeDoc],
   ].filter(Boolean);
   const k=await ask('Ficheiro', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
 };
+const RELEASES='https://github.com/jpmscivil-svg/pdfdudu-dev/releases/latest';
+const appVersion = () => { try { return AB?.version?.() || ''; } catch { return ''; } };
+async function about(){
+  const v=appVersion();
+  const k=await ask('PDF Dudu', `Versão instalada: ${v || 'desconhecida (fora do Android)'}.\nA app não tem acesso à internet, por isso não procura atualizações sozinha: o botão abre a página de versões no browser, onde vês a mais recente.`,
+    [['Ver se há versão nova','Abre a página de versões no browser',true]]);
+  if (k===0){ if (AB?.openReleases) AB.openReleases(); else window.open(RELEASES, '_blank', 'noopener'); }
+}
+$('bMore').onclick = async () => {
+  const v=appVersion();
+  const items=[
+    ['Aspeto: '+THEMES[theme],'Claro, escuro ou automático', chooseTheme],
+    ['Sobre o PDF Dudu', v ? 'Versão '+v : 'Versão e atualizações', about],
+  ];
+  const k=await ask('Mais', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
+};
+// Document tools in the bottom bar
+const ACTS={
+  scan: scanOpen,
+  ocr: runOcr,
+  inspect: () => S.sample ? toast('Abre um PDF primeiro') : chooseInspect(),
+  print: () => deliver(S.pages, outName(), 'print'),
+  md: exportMd,
+};
+document.querySelectorAll('#tools button[data-a]').forEach(b=>{
+  if (b.dataset.a==='ocr') b.hidden = !AB?.ocr;
+  if (b.dataset.a==='print') b.hidden = !AB?.print;
+  b.onclick = () => ACTS[b.dataset.a]();
+});
+{ const nav=$('tools'), fade=()=>nav.classList.toggle('fade', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+  nav.addEventListener('scroll', fade, {passive:true}); addEventListener('resize', fade); fade(); }
 function show(which){
   const pages = which==='pages';
   document.body.classList.toggle('pages', pages);
