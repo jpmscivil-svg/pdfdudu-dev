@@ -11,6 +11,7 @@ adapt the driver while preserving the observed invariant.
 import base64
 import io
 import re
+import time
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -264,14 +265,14 @@ def test_gpt_r08_privacy_copy_cannot_lose_all_body_text(web, tmp_path):
 def test_gpt_g01_markdown_unverified_save_must_not_claim_success(androidbin, tmp_path):
     a = androidbin
     writer = PdfWriter()
-    text_page(writer, "MARKDOWN CONFIRMATION CONTROL")
+    text_page(writer, "MD CONFIRMATION")
     a.open(fixture(tmp_path, "markdown-confirmation.pdf", writer))
     a.ev("window.__saveResult='saved_unverified'")
     a.menu("Export text")
     a.pg.wait_for_function("(__saves||[]).length===1", timeout=20000)
     a.idle()
     name, data = a.saved(1)
-    assert name.endswith(".md") and b"MARKDOWN CONFIRMATION CONTROL" in data
+    assert name.endswith(".md") and b"MD CONFIRMATION" in data
     state = a.ev("""() => ({
       title: document.querySelector('#mInfo.show #iTitle')?.textContent || '',
       body: document.querySelector('#mInfo.show #iBody')?.textContent || '',
@@ -333,7 +334,8 @@ def test_gpt_g04_recovered_merge_preserves_original_source_names(web, tmp_path):
     before = a.ev("__dudu.S.srcs.map(x=>x.name)")
     assert before == ["alpha-source.pdf", "beta-source.pdf"], before
     a.stroke()
-    a.pg.wait_for_function("""async () => {
+    deadline = time.monotonic() + 15
+    while not a.ev("""async () => {
       const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('pdfdudu',1);
         r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
       try {
@@ -342,7 +344,9 @@ def test_gpt_g04_recovered_merge_preserves_original_source_names(web, tmp_path):
           r.onsuccess=()=>resolve(r.result?.srcs?.length===2 && r.result.pages.some(p=>p.ann.length));
           r.onerror=()=>reject(r.error);});
       } finally {db.close();}
-    }""", timeout=15000)
+    }"""):
+        assert time.monotonic() < deadline, "draft never written"
+        time.sleep(0.2)
     a.pg.reload()
     a.pg.wait_for_selector("#mAsk.show")
     assert "Recover your work?" in a.pg.text_content("#aTitle")
