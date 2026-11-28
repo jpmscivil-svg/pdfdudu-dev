@@ -4,7 +4,8 @@ plugins {
 }
 
 val ksFile: String? = System.getenv("KEYSTORE_FILE")
-val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// BUILD_NUMBER is set by CI (pdfdudu-dev run number + 1000, so it stays above every build from the old repository)
+val run = (System.getenv("BUILD_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.joao.pdfdudu"
