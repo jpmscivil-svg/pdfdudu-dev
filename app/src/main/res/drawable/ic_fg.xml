@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PDF Dudu icon "Dudu Doc" (design by ChatGPT, logo option 01), 108x108 adaptive-icon foreground -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M40 25 H58 Q61 25 64 28 L77 41 Q79 43 79 47 V70 Q79 79 70 82 H38 Q29 79 29 70 V38 Q29 25 40 25 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="29" android:startY="25" android:endX="71.5" android:endY="82"><item android:offset="0" android:color="#FFFFB3D1"/><item android:offset="0.32" android:color="#FFFF70A6"/><item android:offset="0.68" android:color="#FFFF3D8B"/><item android:offset="1" android:color="#FFC2185B"/></gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFC2185B" android:pathData="M59 25 Q62 25 65 29 L77 41 Q79 43 79 46 L65 45 Q59 44 59 38 Z"/>
+    <path android:pathData="M61 26 Q63 26 65 29 L77 41 Q78 42 78 43 L66 42 Q61 42 61 37 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="61" android:startY="26" android:endX="75.45" android:endY="43"><item android:offset="0" android:color="#FFFFE0EC"/><item android:offset="1" android:color="#FFFF79AC"/></gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFB3D1" android:pathData="M32 39 Q32 29 41 28 H54 Q48 30 42 32 Q36 34 32 39 Z"/>
+    <path android:fillColor="#FF111114" android:pathData="M38.7 47.9 C38.7 44.6 40.4 42.8 42.5 42.8 C44.9 42.8 46.2 44.9 46.2 48.4 C46.2 52 44.8 54 42.5 54 C40.3 54 38.7 51.7 38.7 47.9 Z"/>
+    <path android:fillColor="#FF111114" android:pathData="M60.3 48.4 C60.3 44.8 61.9 42.5 64.4 42.5 C66.8 42.5 68.3 44.7 68.3 48.3 C68.3 52 66.9 54 64.5 54 C62 54 60.3 52 60.3 48.4 Z"/>
+    <path android:fillColor="#FF111114" android:pathData="M40.5 58 C45.3 60.9 51.7 62 57.3 61.5 C62.5 61.1 66.6 59.4 69 57.6 C70.6 56.4 72.1 57.9 71.4 60.1 C68.9 68.9 62 74 54.3 74 C46.6 74 39.6 68.7 37.6 60.8 C37 58.5 38.6 56.9 40.5 58 Z"/>
+    <path android:pathData="M48 71.2 Q48.4 66.7 54.3 67 Q60.2 66.7 61.5 70.6 Q57.6 73 54 73 Q50.6 73 48 71.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="48" android:startY="66.7" android:endX="59.5" android:endY="73"><item android:offset="0" android:color="#FFFFB3D1"/><item android:offset="1" android:color="#FFFF3D8B"/></gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -1,0 +1,218 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, 'dev/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# The same file runs in two repositories (identical content, so identical git trees):
+# • pdfdudu-dev (public): every push runs the tests, GPT's suite and the Android emulator gate. Nothing is signed there.
+# • PDFDuDu (private): only main. It runs the tests again, checks that the public gate passed for this exact
+#   tree, signs with the key from the KEYSTORE_BASE64 / KEYSTORE_PASSWORD secrets and publishes.
+# (String comparison in these expressions ignores case.)
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository != 'jpmscivil-svg/PDFDuDu' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check bundled editor files
+        run: |
+          for f in index.html app.js export-worker.js tools-worker.js pdftools.js sample.pdf pdf.min.js pdf.worker.min.js pdf-lib.min.js; do
+            test -s "app/src/main/assets/www/$f" || { echo "Falta $f"; exit 1; }
+          done
+
+      # The editor's regression tests are a gate: no APK is built if any of them fails.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Editor tests
+        run: |
+          pip install -q -r tests/requirements.txt
+          python -m playwright install --with-deps chromium
+          python -m pytest -q --timeout=90 tests
+      # GPT's independent QA suite is a separate, fail-closed gate: it must exist, collect every test
+      # GPT wrote (minimum below; GPT raises it when adding tests) and pass with none skipped.
+      - name: Independent QA suite (GPT)
+        env:
+          GPT_MIN_TESTS: "6"
+        run: |
+          set -euo pipefail
+          test -f tests/test_gpt_independent.py
+          python -m pytest -v --timeout=120 -p no:cacheprovider tests/test_gpt_independent.py | tee gpt-qa.txt
+          n=$(grep -c ' PASSED' gpt-qa.txt || true)
+          if grep -Eq ' (FAILED|ERROR|SKIPPED|XFAIL|XPASS)' gpt-qa.txt || [ "$n" -lt "$GPT_MIN_TESTS" ]; then
+            echo "Independent QA gate: $n passed, need $GPT_MIN_TESTS with no failures or skips"; exit 1; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      # Android only installs updates signed with the same key, so the key is fixed. It exists only as the
+      # KEYSTORE_BASE64 secret (key file) and KEYSTORE_PASSWORD secret of the private repository; never in the code.
+      - name: Signing key
+        if: github.repository == 'jpmscivil-svg/PDFDuDu'
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KP: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "${KS:-}" || { echo "Falta o secret KEYSTORE_BASE64"; exit 1; }
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          chmod 600 "$RUNNER_TEMP/release.jks"
+          PW="${KP:-}"
+          test -n "$PW" || { echo "Falta o secret KEYSTORE_PASSWORD"; exit 1; }
+          echo "::add-mask::$PW"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          KEY_ALIAS: pdfeditor
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Verify signature, certificate and permissions
+        if: github.repository == 'jpmscivil-svg/PDFDuDu'
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
+          # Same certificate as every earlier version, or updates would not install
+          grep -q "SHA-256 digest: f31a833cfd1c758b3ecd211c9a9225e49a5205f930a3dba40bd978e84f9888e9" certs.txt || { echo "Certificado inesperado"; exit 1; }
+          # The app itself must never gain internet access
+          "$BT/aapt2" dump permissions "$APK" | tee perms.txt
+          if grep -q "android.permission.INTERNET" perms.txt; then echo "INTERNET apareceu no manifest"; exit 1; fi
+          cp app/build/outputs/apk/release/app-release.apk PDFDudu.apk
+          sha256sum PDFDudu.apk | tee PDFDudu.apk.sha256
+
+      # Public repository: the release build is unsigned; only the permission check applies
+      - name: Verify permissions (unsigned build)
+        if: github.repository != 'jpmscivil-svg/PDFDuDu'
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/aapt2" dump permissions "$APK" | tee perms.txt
+          if grep -q "android.permission.INTERNET" perms.txt; then echo "INTERNET apareceu no manifest"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: github.repository == 'jpmscivil-svg/PDFDuDu'
+        with:
+          name: PDFDudu
+          path: |
+            PDFDudu.apk
+            PDFDudu.apk.sha256
+
+  # Release gate on Android itself (review Q-17): the real Kotlin bridge, WebView and save path on emulators.
+  # Fails closed: no APK is published unless every expected test passed on every API level, for this same commit.
+  android-gate:
+    if: github.repository != 'jpmscivil-svg/PDFDuDu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['35', '36.1']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test corpus
+        run: |
+          pip install -q -r tests/requirements.txt
+          python -m playwright install --with-deps chromium
+          python tests/corpus.py app/src/androidTest/assets/corpus
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Build debug app and tests
+        run: gradle assembleDebug assembleDebugAndroidTest --no-daemon
+      - name: Free disk space for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost "$ANDROID_HOME/ndk" || true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Regression tests on API ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EXPECTED_TESTS: "17"
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash tests/gate/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-gate-${{ matrix.api }}
+          path: gate-results/
+
+  # Private repository only: the emulator gate is not repeated here (it is what uses the minutes). Instead, a
+  # successful run of this workflow in pdfdudu-dev must exist for a commit with exactly this git tree, with the
+  # build job and both emulator gates passed. Fails closed if none is found.
+  gate-proof:
+    if: github.repository == 'jpmscivil-svg/PDFDuDu' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Public gate passed for this exact tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TREE=$(git rev-parse 'HEAD^{tree}'); echo "Tree: $TREE"
+          PUB=repos/jpmscivil-svg/pdfdudu-dev
+          for SHA in $(gh api "$PUB/actions/workflows/build.yml/runs?status=success&event=push&per_page=50" -q '.workflow_runs[].head_sha' | awk '!s[$0]++'); do
+            [ "$(gh api "$PUB/git/commits/$SHA" -q .tree.sha)" = "$TREE" ] || continue
+            for RUN in $(gh api "$PUB/actions/workflows/build.yml/runs?status=success&head_sha=$SHA" -q '.workflow_runs[].id'); do
+              JOBS=$(gh api "$PUB/actions/runs/$RUN/jobs" -q '.jobs[]|select(.conclusion=="success")|.name')
+              if echo "$JOBS" | grep -qx 'build' && echo "$JOBS" | grep -qx 'android-gate (35)' && echo "$JOBS" | grep -qx 'android-gate (36.1)'; then
+                echo "Gate passed: pdfdudu-dev commit $SHA, run $RUN"; exit 0; fi
+            done
+          done
+          echo "No passed public gate for tree $TREE"; exit 1
+
+  publish:
+    needs: [build, gate-proof]
+    if: github.repository == 'jpmscivil-svg/PDFDuDu' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDFDudu
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG já existe; não sobrescrevo."; exit 0; fi
+          gh release create "$TAG" PDFDudu.apk PDFDudu.apk.sha256 \
+            --title "PDF Dudu 1.0.${{ github.run_number }}" \
+            --notes "Instala a PDFDudu.apk no Android." --latest

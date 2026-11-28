@@ -1,0 +1,645 @@
+[
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "screen",
+  "worst_tile_db": 22.5,
+  "original": 2092546,
+  "optimised": 245197,
+  "reduction": 0.8828236033998775,
+  "seconds": 0.72,
+  "engine_ms": 383,
+  "eff_ppi": [
+   150,
+   150
+  ],
+  "images": "1/1",
+  "psnr_db": 26.6,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "standard",
+  "worst_tile_db": 25.8,
+  "original": 2092546,
+  "optimised": 723654,
+  "reduction": 0.6541753442935065,
+  "seconds": 0.83,
+  "engine_ms": 509,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "1/1",
+  "psnr_db": 30.8,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "high",
+  "worst_tile_db": 29.2,
+  "original": 2092546,
+  "optimised": 1259316,
+  "reduction": 0.39818957384927256,
+  "seconds": 1.06,
+  "engine_ms": 707,
+  "eff_ppi": [
+   400,
+   400
+  ],
+  "images": "1/1",
+  "psnr_db": 34.4,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "archival",
+  "worst_tile_db": 99,
+  "original": 2092546,
+  "optimised": 2092499,
+  "reduction": 2.2460677089108927e-05,
+  "seconds": 0.41,
+  "engine_ms": 68,
+  "eff_ppi": [
+   600,
+   600
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "lossless",
+  "worst_tile_db": 99,
+  "original": 2092546,
+  "optimised": 2092499,
+  "reduction": 2.2460677089108927e-05,
+  "seconds": 0.45,
+  "engine_ms": 81,
+  "eff_ppi": [
+   600,
+   600
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 colour scan, 600 PPI",
+  "preset": "standard+clean",
+  "worst_tile_db": 18.2,
+  "original": 2092546,
+  "optimised": 755005,
+  "reduction": 0.6391931169016117,
+  "seconds": 1.21,
+  "engine_ms": 902,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "1/1",
+  "psnr_db": 19.6,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "screen",
+  "worst_tile_db": 22.0,
+  "original": 805328,
+  "optimised": 226786,
+  "reduction": 0.7183930026026663,
+  "seconds": 0.25,
+  "engine_ms": 136,
+  "eff_ppi": [
+   150,
+   150
+  ],
+  "images": "1/1",
+  "psnr_db": 26.4,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "standard",
+  "worst_tile_db": 99,
+  "original": 805328,
+  "optimised": 805281,
+  "reduction": 5.836131365111186e-05,
+  "seconds": 0.23,
+  "engine_ms": 29,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "high",
+  "worst_tile_db": 99,
+  "original": 805328,
+  "optimised": 805281,
+  "reduction": 5.836131365111186e-05,
+  "seconds": 0.14,
+  "engine_ms": 24,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 300 PPI no tamanho de impressão escolhido (abaixo dos 400 pretendidos). Não aumento resolução.",
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "archival",
+  "worst_tile_db": 99,
+  "original": 805328,
+  "optimised": 805281,
+  "reduction": 5.836131365111186e-05,
+  "seconds": 0.17,
+  "engine_ms": 31,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 300 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "lossless",
+  "worst_tile_db": 99,
+  "original": 805328,
+  "optimised": 805281,
+  "reduction": 5.836131365111186e-05,
+  "seconds": 0.13,
+  "engine_ms": 24,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "0/1",
+  "psnr_db": 99,
+  "ops": [
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "A4 grey scan, 300 PPI (already right)",
+  "preset": "standard+clean",
+  "worst_tile_db": 19.8,
+  "original": 805328,
+  "optimised": 721716,
+  "reduction": 0.10382353525520038,
+  "seconds": 0.74,
+  "engine_ms": 602,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "1/1",
+  "psnr_db": 20.0,
+  "ops": [
+   "1 imagem(ns) otimizadas",
+   "1 objeto(s) sem uso removidos"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "screen",
+  "worst_tile_db": 25.6,
+  "original": 3640012,
+  "optimised": 245434,
+  "reduction": 0.9325732992089037,
+  "seconds": 1.05,
+  "engine_ms": 486,
+  "eff_ppi": [
+   150,
+   150
+  ],
+  "images": "4/4",
+  "psnr_db": 32.9,
+  "ops": [
+   "4 imagem(ns) otimizadas"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "standard",
+  "worst_tile_db": 30.4,
+  "original": 3640012,
+  "optimised": 562748,
+  "reduction": 0.8453994107711733,
+  "seconds": 1.05,
+  "engine_ms": 529,
+  "eff_ppi": [
+   252,
+   252
+  ],
+  "images": "4/4",
+  "psnr_db": 37.3,
+  "ops": [
+   "4 imagem(ns) otimizadas"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 8 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 11 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 14 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução."
+  ]
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "high",
+  "worst_tile_db": 31.2,
+  "original": 3640012,
+  "optimised": 690310,
+  "reduction": 0.8103550208076237,
+  "seconds": 0.99,
+  "engine_ms": 421,
+  "eff_ppi": [
+   252,
+   252
+  ],
+  "images": "4/4",
+  "psnr_db": 38.3,
+  "ops": [
+   "4 imagem(ns) otimizadas"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 400 pretendidos). Não aumento resolução.",
+   "Imagem 8 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 400 pretendidos). Não aumento resolução.",
+   "Imagem 11 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 400 pretendidos). Não aumento resolução.",
+   "Imagem 14 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 400 pretendidos). Não aumento resolução."
+  ]
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "archival",
+  "worst_tile_db": 32.1,
+  "original": 3640012,
+  "optimised": 837507,
+  "reduction": 0.7699164178579632,
+  "seconds": 1.05,
+  "engine_ms": 463,
+  "eff_ppi": [
+   252,
+   252
+  ],
+  "images": "4/4",
+  "psnr_db": 39.2,
+  "ops": [
+   "4 imagem(ns) otimizadas"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Imagem 8 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Imagem 11 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Imagem 14 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução."
+  ]
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "lossless",
+  "worst_tile_db": 99,
+  "original": 3640012,
+  "optimised": 3640012,
+  "reduction": 0,
+  "seconds": 0.83,
+  "engine_ms": 129,
+  "eff_ppi": [
+   252,
+   252
+  ],
+  "images": "0/4",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Photo brochure, 4 pages (lossless PNG photos)",
+  "preset": "standard+clean",
+  "worst_tile_db": 30.4,
+  "original": 3640012,
+  "optimised": 562748,
+  "reduction": 0.8453994107711733,
+  "seconds": 1.02,
+  "engine_ms": 465,
+  "eff_ppi": [
+   252,
+   252
+  ],
+  "images": "4/4",
+  "psnr_db": 37.3,
+  "ops": [
+   "4 imagem(ns) otimizadas"
+  ],
+  "warnings": [
+   "Imagem 5 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 8 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 11 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução.",
+   "Imagem 14 0 R: só 252 PPI no tamanho de impressão escolhido (abaixo dos 300 pretendidos). Não aumento resolução."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "screen",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.05,
+  "engine_ms": 44,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "standard",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.09,
+  "engine_ms": 79,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "high",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.1,
+  "engine_ms": 86,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "archival",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.07,
+  "engine_ms": 56,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "lossless",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.07,
+  "engine_ms": 57,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Vector contract, 20 pages",
+  "preset": "standard+clean",
+  "worst_tile_db": 99,
+  "original": 21759,
+  "optimised": 21759,
+  "reduction": 0,
+  "seconds": 0.05,
+  "engine_ms": 35,
+  "eff_ppi": [
+   null,
+   null
+  ],
+  "images": "0/0",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "screen",
+  "worst_tile_db": 21.6,
+  "original": 4375155,
+  "optimised": 730251,
+  "reduction": 0.8330913990475766,
+  "seconds": 1.52,
+  "engine_ms": 756,
+  "eff_ppi": [
+   150,
+   150
+  ],
+  "images": "3/3",
+  "psnr_db": 28.6,
+  "ops": [
+   "3 imagem(ns) otimizadas"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "standard",
+  "worst_tile_db": 34.1,
+  "original": 4375155,
+  "optimised": 2131680,
+  "reduction": 0.5127761187889344,
+  "seconds": 1.77,
+  "engine_ms": 1062,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "3/3",
+  "psnr_db": 41.4,
+  "ops": [
+   "3 imagem(ns) otimizadas"
+  ],
+  "warnings": []
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "high",
+  "worst_tile_db": 99,
+  "original": 4375155,
+  "optimised": 4375155,
+  "reduction": 0,
+  "seconds": 1.05,
+  "engine_ms": 148,
+  "eff_ppi": [
+   450,
+   450
+  ],
+  "images": "0/3",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "archival",
+  "worst_tile_db": 99,
+  "original": 4375155,
+  "optimised": 4375155,
+  "reduction": 0,
+  "seconds": 1.0,
+  "engine_ms": 131,
+  "eff_ppi": [
+   450,
+   450
+  ],
+  "images": "0/3",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Imagem 7 0 R: só 450 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Imagem 12 0 R: só 450 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Imagem 17 0 R: só 450 PPI no tamanho de impressão escolhido (abaixo dos 600 pretendidos). Não aumento resolução.",
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "lossless",
+  "worst_tile_db": 99,
+  "original": 4375155,
+  "optimised": 4375155,
+  "reduction": 0,
+  "seconds": 0.97,
+  "engine_ms": 125,
+  "eff_ppi": [
+   450,
+   450
+  ],
+  "images": "0/3",
+  "psnr_db": 99,
+  "ops": [],
+  "warnings": [
+   "Quase não há redução: recomendo manter o original."
+  ]
+ },
+ {
+  "doc": "Mixed: 3 digital + 3 scanned (450 PPI)",
+  "preset": "standard+clean",
+  "worst_tile_db": 19.5,
+  "original": 4375155,
+  "optimised": 2210021,
+  "reduction": 0.49487023888296533,
+  "seconds": 3.64,
+  "engine_ms": 2605,
+  "eff_ppi": [
+   300,
+   300
+  ],
+  "images": "3/3",
+  "psnr_db": 23.2,
+  "ops": [
+   "3 imagem(ns) otimizadas"
+  ],
+  "warnings": []
+ }
+]

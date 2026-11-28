@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+.idea/
+app/src/androidTest/assets/corpus/
+__pycache__/
+*.pyc
