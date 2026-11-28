@@ -21,7 +21,7 @@ class BridgeRegressionTest {
 
     @Before fun clean() {
         target = File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "gate-out.pdf")
-        target.delete(); MainActivity.testSaveTarget = null; MainActivity.testSaveUri = null; MainActivity.testHoldSave = false
+        target.delete(); MainActivity.testSaveTarget = null; MainActivity.testSaveUri = null; MainActivity.testHoldSave = false; MainActivity.testSlowWriteMs = 0
     }
 
     // Raw protocol messages from the page, with replies for ids starting "t-" captured instead of handled by the app
