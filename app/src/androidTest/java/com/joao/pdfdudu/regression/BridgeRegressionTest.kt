@@ -158,7 +158,7 @@ class BridgeRegressionTest {
         h.open("c01-report.pdf")
         h.eval("__dudu.S.pages[0].ann.push({t:'wo', x:40, y:600, w:400, h:120}); __dudu.S.rev++; document.getElementById('bSave').click(); 1")
         assertTrue(h.waitFor("document.getElementById('mAsk').classList.contains('show')", 20))
-        h.eval("[...document.querySelectorAll('#mAsk .choice')].find(b=>b.textContent.includes('Apagar de verdade')).click(); 1")
+        h.eval("[...document.querySelectorAll('#mAsk .choice')].find(b=>b.textContent.includes('Remove for good')).click(); 1")
         assertTrue("save did not finish", h.waitFor("!__isDirty() && __dudu.REVS.length>0", 180))
         assertEquals("ok", h.str("__dudu.REVS.at(-1).verified"))
         PdfRenderer(ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->

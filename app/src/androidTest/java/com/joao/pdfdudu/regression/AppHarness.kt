@@ -24,7 +24,7 @@ class AppHarness : AutoCloseable {
         // once answered. Each test starts clean, so the harness discards it.
         while (!ready && System.currentTimeMillis() < until) {
             scenario.onActivity { ready = it.testJsReady() }
-            if (!ready) { eval("(()=>{ const m=document.querySelector('#mAsk.show'); if (m && /Recuperar trabalho/.test(m.innerText)) [...m.querySelectorAll('button')].find(b=>/Descartar/.test(b.innerText))?.click(); return 1; })()"); Thread.sleep(150) }
+            if (!ready) { eval("(()=>{ const m=document.querySelector('#mAsk.show'); if (m && /Recover your work/.test(m.innerText)) [...m.querySelectorAll('button')].find(b=>/^Discard/.test(b.innerText.trim()))?.click(); return 1; })()"); Thread.sleep(150) }
         }
         check(ready) { "Android never received the page's ready()" }
     }
