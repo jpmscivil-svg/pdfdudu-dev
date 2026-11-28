@@ -1574,7 +1574,7 @@ function foot(){
   if (locked()) return '';
   if (IS.tab==='meta') return IS.src.scope==='current' ? '<button class="save" data-act="meta">Apply to the document</button>' : '';
   if (IS.tab==='priv') return '<button class="save" data-act="priv">Clean and create a copy</button>';
-  if (IS.tab==='opt') return `${IS.o?.preset!=='lossless' ? '<button class="chipb" data-act="prev">Preview cleaning</button>' : ''}<button class="save" data-act="opt">Optimise</button>`;
+  if (IS.tab==='opt') return `${IS.o?.preset!=='lossless' && IS.R?.summary?.scans ? `<button class="chipb" data-act="prev" ${Object.values(IS.o?.ops||{}).some(Boolean)?'':'disabled'} title="Tick at least one cleaning option to preview">Preview cleaning</button>` : ''}<button class="save" data-act="opt">Optimise</button>`;
   if (IS.tab==='res') return '<button class="chipb" data-act="mdopt">Copy report</button><button class="chipb" data-act="edit">Open in the editor</button><button class="save" data-act="saveopt">Save copy</button>';
   return '';
 }
@@ -1659,7 +1659,7 @@ function tabOpt(R){
   <h3>Print size</h3><label class="fld"><select id="oPrint">${[['orig','Current page size'],['A5','A5'],['A4','A4'],['A3','A3'],['A2','A2'],['Letter','Letter'],['Legal','Legal'],['custom','Custom (mm)']].map(([k,t])=>`<option value="${k}" ${o.print===k?'selected':''}>${t}</option>`).join('')}</select></label>
   ${o.print==='custom'?`<div class="row2"><label class="fld">Width (mm)<input id="oPw" type="number" min="20" max="2000" value="${o.pw}"></label><label class="fld">Height (mm)<input id="oPh" type="number" min="20" max="2000" value="${o.ph}"></label></div>`:''}
   <p class="mut small">Used to work out the resolution needed; the pages are not resized.</p>
-  <details ${scans?'open':''}><summary>Clean up scans ${scans?`(${scans} scanned page${scans>1?'s':''})`:'(no scanned pages detected)'}</summary>
+  <details ${scans||IS.prev?'open':''}><summary>Clean up scans ${scans?`(${scans} scanned page${scans>1?'s':''})`:'(no scanned pages detected)'}</summary>${scans?'<p class="mut small">Tick one or more options below, then tap <b>Preview cleaning</b> to see a page before and after. Nothing changes until you tap Optimise.</p>':''}
     <div class="seg" id="oStr">${[['gentle','Gentle'],['balanced','Balanced'],['aggressive','Strong']].map(([k,t])=>`<button data-str="${k}" class="${o.strength===k?'on':''}">${t}</button>`).join('')}</div>
     ${ops.map(([k,t])=>`<label class="chk"><input type="checkbox" data-op="${k}" ${o.ops[k]?'checked':''}> ${t}</label>`).join('')}
     <p class="mut small">Signatures, stamps, pencil and coloured corrections are content: Gentle mode is designed to keep them. Conversion to black and white only happens if you choose that option. Straightening is only done on scanned pages with no annotations or visible text.</p>
@@ -1689,7 +1689,8 @@ function wire(){
   const B=$('inBody');
   B.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{ IS.o.preset=b.dataset.preset; render(); });
   B.querySelectorAll('[data-str]').forEach(b=>b.onclick=()=>{ IS.o.strength=b.dataset.str; B.querySelectorAll('[data-str]').forEach(x=>x.classList.toggle('on',x===b)); });
-  B.querySelectorAll('[data-op]').forEach(c=>c.onchange=()=>{ IS.o.ops[c.dataset.op]=c.checked; });
+  B.querySelectorAll('[data-op]').forEach(c=>c.onchange=()=>{ IS.o.ops[c.dataset.op]=c.checked;
+    const pb=document.querySelector('[data-act=prev]'); if (pb) pb.disabled=!Object.values(IS.o.ops).some(Boolean); });
   if ($('oPrint')) $('oPrint').onchange=e=>{ IS.o.print=e.target.value; render(); };
   ['oPpi','oPw','oPh'].forEach(k=>{ if ($(k)) $(k).onchange=e=>{ IS.o[{oPpi:'ppi',oPw:'pw',oPh:'ph'}[k]]=+e.target.value; }; });
   if ($('oPrevPg')) $('oPrevPg').onchange=e=>act('prev', +e.target.value);
@@ -1723,13 +1724,15 @@ async function act(a, arg){
     if (xs==='unsupported' && (await ask('XMP cannot be edited', 'This PDF\'s XMP is in a format I cannot change safely. Only the Info dictionary changes, and the two will differ.', [['Change only Info','',false]]))!==0) return;
     if (!alive(tok)) return;
     snap(); S.meta={...(S.meta||{}), ...changed}; toast('Metadata changed. Tap Save to keep it.'); return; }
-  if (a==='prev'){ const o=IS.o; if (!Object.values(o.ops).some(Boolean)) return toast('Choose at least one cleaning operation');
+  if (a==='prev'){ const o=IS.o; if (!Object.values(o.ops).some(Boolean)) return info('Nothing to preview', 'Tick at least one cleaning option (for example "Black and white"), then tap Preview cleaning.');
     const pg = arg ?? IS.prev?.page ?? (IS.R.pages.find(p=>p.scanImages===1)?.n ?? 1)-1;
     return exclusive('tools', async () => { prog(true,'Preparing the preview…');
       try { if (!(await freshSession(tok))) return; const r=await runTool('preview', IS.src.bytes, {page:pg, clean:{ops:o.ops, strength:o.strength}}); if (!alive(tok)) return;
         IS.prev?.urls?.forEach(u=>URL.revokeObjectURL(u));
         IS.prev = r.none||r.skip ? {...r, page:pg} : {...r, page:pg, urls:[URL.createObjectURL(new Blob([r.before],{type:'image/jpeg'})), URL.createObjectURL(new Blob([r.after],{type:'image/jpeg'}))]};
-        render(); $('oPrev')?.scrollIntoView({block:'start'}); }
+        render(); $('oPrev')?.scrollIntoView({block:'start'});
+        if (r.none) info('No scan on this page', `Page ${pg+1} has no scanned image to clean.${r.pages?.length ? ' Pick a scanned page in the list under Clean up scans.' : ''}`);
+        else if (r.skip) info('Cannot preview this page', r.skip); }
       catch(e){ if (alive(tok) && !e.cancelled) info('Preview failed', e.user||'Could not process this page.'); }
       finally { if (alive(tok)) prog(false); } }); }
   if (a==='opt'){ const o=IS.o, ll=o.preset==='lossless', opts={preset:o.preset, ppi:o.ppi, print:o.print==='custom' ? [o.pw,o.ph] : o.print, clean:!ll && Object.values(o.ops).some(Boolean) ? {ops:o.ops, strength:o.strength} : null};
