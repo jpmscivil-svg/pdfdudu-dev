@@ -20,7 +20,12 @@ class AppHarness : AutoCloseable {
         check(waitFor("!!(window.__dudu && !window.__dudu.op && document.querySelectorAll('.pg').length && window.AndroidBin)", 90)) { "editor did not start (or no binary channel)" }
         // and Android has heard the page's ready() (until then results are shown as a toast, not sent to the page)
         var ready = false; val until = System.currentTimeMillis() + 30_000
-        while (!ready && System.currentTimeMillis() < until) { scenario.onActivity { ready = it.testJsReady() }; if (!ready) Thread.sleep(100) }
+        // An earlier test may have left an unsaved draft: the app then asks "Recuperar trabalho?" and only reports ready
+        // once answered. Each test starts clean, so the harness discards it.
+        while (!ready && System.currentTimeMillis() < until) {
+            scenario.onActivity { ready = it.testJsReady() }
+            if (!ready) { eval("(()=>{ const m=document.querySelector('#mAsk.show'); if (m && /Recuperar trabalho/.test(m.innerText)) [...m.querySelectorAll('button')].find(b=>/Descartar/.test(b.innerText))?.click(); return 1; })()"); Thread.sleep(150) }
+        }
         check(ready) { "Android never received the page's ready()" }
     }
 
