@@ -1311,25 +1311,25 @@ async function ocrPage(p){
     return {t:l.t, k:l.k, x:A[0], y:A[1], w, s:h*.85, r:Math.atan2(B[1]-A[1], B[0]-A[0])*180/Math.PI};
   }).filter(l=>l.t && l.w>0 && l.s>0);
 }
-function runOcr(){ return exclusive('ocr', async () => {
+async function runOcr(){ const r = await exclusive('ocr', async () => {
   const P=[...S.pages], native=new Set();
   for (const p of P){ const t=await pageText(p); if (t.str.replace(/\s/g,'').length>=20 && !S.ocr.get(pkey(p))) native.add(p.id); }
   let list=P.filter(p=>!native.has(p.id) && !S.ocr.has(pkey(p)));
   if (!list.length){
     const k=await ask('Recognise text', 'Every page already has text.', [['Recognise anyway','The result is only used for search and .md export; it is not added to the PDF, to avoid duplicate text.',false]]);
-    if (k!==0) return; list=P;
+    if (k!==0) return null; list=P;
   }
   snap();   // one undo step for the whole run
-  let ok=0, empty=0;
+  let ok=0, empty=0, stopped=false, embedded=0;
   try {
     for (const [n,p] of list.entries()){
       busy(true, `Recognising text… page ${n+1} of ${list.length}`);
       const lines=await ocrPage(p);
       if (!lines.length){ empty++; continue; }   // an empty answer is not stored as "done"
-      S.ocr=new Map(S.ocr).set(pkey(p), {lines, native:native.has(p.id)}); S.rev++; ok++;   // each page is kept as soon as it's read
+      S.ocr=new Map(S.ocr).set(pkey(p), {lines, native:native.has(p.id)}); S.rev++; ok++; if (!native.has(p.id)) embedded++;   // each page is kept as soon as it's read
     }
   } catch(e){
-    console.error(e);
+    console.error(e); stopped=true;
     const m=e.message||'';
     info('Recognition stopped', /busy/.test(m) ? 'The previous recognition is still finishing on the phone. Try again shortly.' : /model_downloading|download/i.test(m) ? 'Google Play is downloading OCR to the phone (needs internet this once). Try again in a minute.'
       : /unavailable/i.test(m) ? 'Google OCR is not available on this phone.'
@@ -1337,10 +1337,23 @@ function runOcr(){ return exclusive('ocr', async () => {
       : 'Could not recognise the text on this page. The earlier ones are done.');
   }
   if (!ok){ S.hist.pop(); updUndo(); }   // nothing recognised: no empty undo step
-  if (ok) toast(`Text recognised on ${ok} page${ok>1?'s':''}${empty?`; ${empty} without text`:''}.`);
-  else if (empty) info('No text found', 'If this is the first time you use OCR, Google Play may still be downloading it. Try again in a minute.');
+  if (!ok && empty) info('No text found', 'If this is the first time you use OCR, Google Play may still be downloading it. Try again in a minute.');
   searchChanged();
-}); }
+  return {ok, empty, embedded, stopped};
+});
+  // Recognised text is kept with the document; say so and offer the next step (after the OCR lock is released)
+  if (!r || !r.ok || r.stopped) return r;
+  const n=r.ok, pg=`${n} page${n>1?'s':''}`;
+  const items=[
+    r.embedded && ['Save as searchable PDF', 'Adds the text as an invisible layer under the scans: you can search, select and copy it in any app', true, ()=>$('bSave').click()],
+    ['Export text (.md)', 'The recognised text, one section per page', !r.embedded, exportMd],
+    ['Search the text', 'Opens search in this document', false, ()=>$('bFind').click()],
+    ['Done', 'Keep editing; the text stays with the document until you save', false, ()=>{}],
+  ].filter(Boolean);
+  const k=await ask(`Text recognised on ${pg}`, (r.empty ? `${r.empty} page${r.empty>1?'s':''} had no text. ` : '') + 'What next?', items.map(([t,sub,primary])=>[t,sub,primary]), {noCancel:true});
+  if (k>=0) items[k][3]();
+  return r;
+}
 // ---------- export text as Markdown ----------
 function exportMd(){ return exclusive('md', async () => {
   // The working document still holds the original text under every cover: refuse rather than leak it

@@ -154,7 +154,8 @@ def scan_pdf(app):
 
 def test_ocr_layer_search_save_and_undo(android):
     android.open(scan_pdf(android)); android.stroke()
-    android.menu("Reconhecer texto"); android.idle()
+    android.menu("Reconhecer texto"); android.pg.wait_for_selector("#mAsk.show")
+    android.pg.locator(".choice", has_text="Done").click(); android.idle()
     assert android.ev("__dudu.S.ocr.size") == 1
     android.pg.click("#bFind"); android.pg.fill("#sq", "renda mensal"); time.sleep(0.8)
     assert android.pg.text_content("#sres") == "1/1"
@@ -181,7 +182,11 @@ def test_empty_ocr_is_not_stored_as_done(android):
 
 def test_ocr_on_page_with_text_is_not_added_to_pdf(android):
     android.open(secret_pdf(android)); android.menu("Reconhecer texto")
-    android.pg.wait_for_selector("#mAsk.show"); android.pg.locator(".choice", has_text="Recognise anyway").click(); android.idle()
+    android.pg.wait_for_selector("#mAsk.show"); android.pg.locator(".choice", has_text="Recognise anyway").click()
+    android.pg.wait_for_function("document.getElementById('aTitle').textContent.startsWith('Text recognised')")
+    # the text is not added to this PDF, so saving a searchable PDF is not offered
+    assert not android.pg.locator("#mAsk.show .choice", has_text="Save as searchable PDF").count()
+    android.pg.locator(".choice", has_text="Done").click(); android.idle()
     assert android.ev("[...__dudu.S.ocr.values()].every(o=>o.native)")
     android.stroke(); android.pg.click("#bSave"); _, data = android.saved(1)
     assert "arrendamento" not in pdf_text(data)
