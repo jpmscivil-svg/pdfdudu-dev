@@ -19,6 +19,7 @@ cat "$OUT/instrument.txt" | grep -E "INSTRUMENTATION_STATUS: (class|test)=|INSTR
 if [ $CODE -ne 0 ]; then echo "::error::am instrument exited with $CODE"; exit 1; fi
 # exact final line, no crash, no failure markers anywhere (R-16)
 if ! tr -d '\r' < "$OUT/instrument.txt" | grep -qx "OK ($EXPECTED tests)" || grep -q "Process crashed\|INSTRUMENTATION_FAILED\|FAILURES!!!\|INSTRUMENTATION_STATUS_CODE: -2" "$OUT/instrument.txt"; then
-  echo "::error::Android gate: expected 'OK ($EXPECTED tests)'"; grep -A30 "FAILURES\|Process crashed\|INSTRUMENTATION_FAILED" "$OUT/instrument.txt" || true; exit 1
+  echo "::error::Android gate: expected 'OK ($EXPECTED tests)'"; grep -A30 "FAILURES\|Process crashed\|INSTRUMENTATION_FAILED" "$OUT/instrument.txt" || true
+  echo "---- logcat (app, WebView console, crashes) ----"; grep -E "pdfdudu|AndroidRuntime|chromium|Console|TestRunner|FATAL" "$OUT/logcat.txt" | tail -300 || true; exit 1
 fi
 echo "Android gate passed: $EXPECTED tests"

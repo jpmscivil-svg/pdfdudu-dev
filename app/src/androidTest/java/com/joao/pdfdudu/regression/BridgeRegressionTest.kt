@@ -82,8 +82,10 @@ class BridgeRegressionTest {
     private fun viaProvider(h: AppHarness, mode: String, content: ByteArray?): String {
         TestDestProvider.reset(mode, content)
         MainActivity.testSaveUri = android.net.Uri.parse("content://${androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.packageName}.testdest/$mode")
-        val r = raw(h, "begin", "chunk", "end", "commit", "wait")
-        assertEquals(listOf("ready", "ack", "received", "committed"), r.take(4)); return r.last()
+        raw(h, "begin", "chunk", "end", "commit")
+        assertTrue("$mode: no save result within 20 s", h.waitFor("__raw.some(m=>String(m.r).startsWith('done:'))", 20))
+        val a = JSONArray(h.str("JSON.stringify(__raw.map(m=>m.r))")); val r = (0 until a.length()).map { a.getString(it) }
+        assertEquals(listOf("ready", "ack", "received", "committed"), r.take(4)); return r.first { it.startsWith("done:") }
     }
     private fun refusedUntouched(h: AppHarness, mode: String, vararg allowed: String) {
         val r = viaProvider(h, mode, SENTINEL)
