@@ -45,7 +45,7 @@ jobs:
       # GPT wrote (minimum below; GPT raises it when adding tests) and pass with none skipped.
       - name: Independent QA suite (GPT)
         env:
-          GPT_MIN_TESTS: "10"
+          GPT_MIN_TESTS: "16"
         run: |
           set -euo pipefail
           test -f tests/test_gpt_independent.py

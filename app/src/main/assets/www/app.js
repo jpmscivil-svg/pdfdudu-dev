@@ -882,14 +882,17 @@ const textOf = async pg => toks((await pg.getTextContent()).items.map(t=>t.str??
 const srcTok = new Map();   // source page tokens, per document generation (the source never changes)
 const srcWords = async p => { const k=epoch+':'+pkey(p); if (!srcTok.has(k)) srcTok.set(k, getPage(p).then(textOf)); return srcTok.get(k); };
 const isSubseq = (a, b) => { let j=0; for (const t of b){ if (j<a.length && a[j]===t) j++; } return j===a.length; };
+// G-07: every typed word must appear as many times as in the original page plus the times it was typed
+const hasAdded = (src, added, out) => { const c=(a)=>{ const m=new Map(); for (const t of a) m.set(t,(m.get(t)||0)+1); return m; }; const ms=c(src), ma=c(added), mo=c(out);
+  return [...ma].every(([t,n])=>(mo.get(t)||0) >= (ms.get(t)||0)+n); };
 const hasAll = (need, tb) => { const m=new Map(); for (const t of tb) m.set(t,(m.get(t)||0)+1); return need.every(t=>{ const c=m.get(t)||0; if (!c) return false; m.set(t,c-1); return true; }); };
 function samplePages(n, max){ if (n<=max) return [...Array(n).keys()]; const q=Math.max(1, Math.floor(max/6)), s=new Set();
   for (let i=0;i<q;i++){ s.add(i); s.add(n-1-i); } for (let k=0; s.size<max && k<=max; k++) s.add(Math.round(k*(n-1)/max)); return [...s].sort((a,b)=>a-b); }
 const sameBox = (a, b) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<=0.5);
-const THUMB_W = 160, TILE = 16, TILE_MAX = 28;          // a visible change in any 16-px tile of a 160-px-wide picture blocks
-async function vthumb(pg, rotation, mode, paint){
-  const v1=pg.getViewport({scale:1, rotation}), vp=pg.getViewport({scale:THUMB_W/v1.width, rotation});
-  const c=document.createElement('canvas'); c.width=THUMB_W; c.height=Math.max(1, Math.round(vp.height)); const x=c.getContext('2d', {willReadFrequently:true});
+const THUMB_W = 160, TILE = 16, TILE_MAX = 28, MARK_W = 320;   // drawn edits are checked at twice the width (thin strokes)          // a visible change in any 16-px tile of a 160-px-wide picture blocks
+async function vthumb(pg, rotation, mode, paint, W=THUMB_W){
+  const v1=pg.getViewport({scale:1, rotation}), vp=pg.getViewport({scale:W/v1.width, rotation});
+  const c=document.createElement('canvas'); c.width=W; c.height=Math.max(1, Math.round(vp.height)); const x=c.getContext('2d', {willReadFrequently:true});
   try { x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); await pg.render({canvasContext:x, viewport:vp, annotationMode:mode}).promise; paint?.(x, vp);
     return {d:x.getImageData(0,0,c.width,c.height).data, W:c.width, H:c.height, vp}; } finally { c.width=c.height=0; } }
 function worstTile(a, b){ if (a.W!==b.W || Math.abs(a.H-b.H)>1) return 255; const W=a.W, H=Math.min(a.H,b.H); let worst=0;
@@ -927,7 +930,7 @@ async function verifyAgainst(bytes, expected, ctx){
         const ta = e.words || await e.wordsP, sev = ctx.strict ? 'block' : 'warn';
         if (e.text==='equal' && (ta.length!==tb.length || ta.some((w,j)=>w!==tb[j]))) add(sev, `page ${i+1}: the text is not the same as the original`);
         else if ((e.text==='subseq' || e.text==='ocr') && !isSubseq(ta, tb)) add(sev, `page ${i+1}: text that should be there is missing`);
-        if (e.added?.length && !hasAll(e.added, tb)) add(sev, `page ${i+1}: the text you typed is not in the file`); })); }
+        if (e.added?.length && !hasAdded(ta, e.added, tb)) add(sev, `page ${i+1}: the text you typed is not in the file`); })); }
     done(); done=mark('fields');
     // form values that stay as fields (file edited in place): read back by name
     if (ctx.fields?.length){ let fo={}; try { fo = await d.getFieldObjects() || {}; } catch {}
@@ -944,6 +947,19 @@ async function verifyAgainst(bytes, expected, ctx){
         for (const r of e.opaque||[]){ const [x0,y0,x1,y1]=r.map(v=>Math.round(v*b.W/THUMB_W)); let s=0, c=0;
           for (let y=Math.max(0,y0+1); y<Math.min(b.H,y1-1); y++) for (let x=Math.max(0,x0+1); x<Math.min(b.W,x1-1); x++){ const o=(y*b.W+x)*4; s+=b.d[o]+b.d[o+1]+b.d[o+2]; c+=3; }
           if (c && s/c < 235) add('block', `page ${i+1}: a redacted area is not fully covered`); } })); }
+    done(); done=mark('marks');
+    // G-06: a drawn edit must be in the saved page. Render the original page, the original with the edits painted, and the
+    // saved page, all in the original orientation; where the edits change the picture, the saved page must change too.
+    const midx = expected.map((e,i)=>e.marks && i<n ? i : -1).filter(i=>i>=0);
+    for (let k=0; k<midx.length && problems.length<8; k+=2){
+      await Promise.all(midx.slice(k,k+2).map(async i => { const m=expected[i].marks, A=pdfjsLib.AnnotationMode.ENABLE;
+        const a0=await vthumb(m.pg, m.R, A, null, MARK_W), a1=await vthumb(m.pg, m.R, A, m.paint, MARK_W), b=await vthumb(await out(i), m.R, A, null, MARK_W);
+        if (a0.W!==b.W || Math.abs(a0.H-b.H)>1) return;   // size problems are reported by the structure check
+        const H=Math.min(a0.H, a1.H, b.H); let k2=0, dexp=0, dact=0;
+        for (let o=0; o<a0.W*H*4; o+=4){ const e=Math.abs(a1.d[o]-a0.d[o])+Math.abs(a1.d[o+1]-a0.d[o+1])+Math.abs(a1.d[o+2]-a0.d[o+2]);
+          if (e < 30) continue; k2++; dexp+=e; dact+=Math.abs(b.d[o]-a0.d[o])+Math.abs(b.d[o+1]-a0.d[o+1])+Math.abs(b.d[o+2]-a0.d[o+2]); }
+        visualChecked++;
+        if (k2 >= 4 && dact < 0.4*dexp) add(ctx.strict ? 'block' : 'warn', `page ${i+1}: something you drew or added (pen, highlight, image or cover) is missing from the file`); })); }
     done(); done=mark('graph');
     // a rebuilt file must have a complete, closed structure: anything else blocks, with no override (R-01)
     if (ctx.rebuilt){ try { graph = (await runTool('graph', bytes, {})).graph;
@@ -976,8 +992,10 @@ async function expectedFor(P, redact, rebuilt){
     // values of fields on this page: in a rebuilt file they become page text; in-place they stay fields (checked by name)
     const vals = rebuilt ? widgets.flatMap(w=>{ const v=S.form.get(p.src+'|'+w.fieldName); return typeof v==='string' && w.fieldType==='Tx' ? toks(v) : []; }) : [];
     const untouched = !p.ann.length && !widgets.length;
+    const drawn = p.ann.filter(a=>a.t!=='tx'), R0=pg.rotate%360;   // pen, highlight, image, hide-only cover: checked by picture (G-06); typed text by words
     return {rot, view:pg.view, userUnit:pg.userUnit, wordsP:srcWords(p), text: typed.length || widgets.length ? 'subseq' : 'equal', added:[...typed, ...vals],
-      visual: rebuilt && untouched ? {pg, rotation:rot, mode:D.DISABLE} : null}; }));
+      visual: rebuilt && untouched ? {pg, rotation:rot, mode:D.DISABLE} : null,
+      marks: drawn.length ? {pg, R:R0, paint:(x, vp)=>{ const vv={vp, R:R0}; drawn.forEach(a=>drawAnn(x,vv,a,true)); }} : null}; }));
 }
 // Two files of the same document (inspector: original → optimised or cleaned copy). The source stays open until close().
 async function expectedFromFile(srcBytes, policy, visual){
@@ -1235,7 +1253,7 @@ function saveDraft(force){ return draftOp(async () => {
     await kv('readwrite', st=>{
       for (const sr of S.srcs) if (!stored.has(sr.id)){ st.put(sr.bytes, 'src:'+sr.id); stored.add(sr.id); }
       for (const [id,im] of S.imgs) if (!stored.has(id)){ st.put({bytes:im.bytes,type:im.type,w:im.w,h:im.h}, 'img:'+id); stored.add(id); }
-      return st.put({name:S.name, pages:S.pages, form:[...S.form], ocr:[...S.ocr], meta:S.meta, srcs:S.srcs.map(x=>x.id), srcNames:S.srcs.map(x=>x.name), imgs:[...S.imgs.keys()], fresh:!!S.fresh, at:Date.now()}, 'state');
+      return st.put({name:S.name, pages:S.pages, form:[...S.form], ocr:[...S.ocr], meta:S.meta, srcs:S.srcs.map(x=>x.id), srcNames:S.srcs.map(x=>x.name), srcDates:S.srcs.map(x=>x.fileDate??null), imgs:[...S.imgs.keys()], fresh:!!S.fresh, at:Date.now()}, 'state');
     });
     draftRev=rev; draftWarned=false;
   } catch(e){ stored.clear(); throw e; }
@@ -1253,10 +1271,10 @@ async function recoverDraft(){
     busy(true, 'Recovering…');
     const items=[], imgs=[];
     try {
-      for (const [j,id] of st.srcs.entries()){ const bytes=await kv('readonly', x=>x.get('src:'+id)); if (!bytes) throw new Error('missing'); items.push({bytes, doc:await loadDoc(bytes), id, name:st.srcNames?.[j] || st.name}); }   // older drafts have no srcNames
+      for (const [j,id] of st.srcs.entries()){ const bytes=await kv('readonly', x=>x.get('src:'+id)); if (!bytes) throw new Error('missing'); items.push({bytes, doc:await loadDoc(bytes), id, name:st.srcNames?.[j] || st.name, fileDate:st.srcDates?.[j] ?? null}); }   // older drafts have no srcNames/srcDates
       for (const id of st.imgs){ const im=await kv('readonly', x=>x.get('img:'+id)); if (!im) throw new Error('missing'); im.bmp=await createImageBitmap(new Blob([im.bytes])); imgs.push([id,im]); }
       const old=keepState(); resetDoc(st.name);
-      items.forEach(it=>S.srcs.push({bytes:it.bytes, doc:it.doc, id:it.id, name:it.name, signedP:sigCheck(it.doc)}));
+      items.forEach(it=>S.srcs.push({bytes:it.bytes, doc:it.doc, id:it.id, name:it.name, fileDate:it.fileDate, signedP:sigCheck(it.doc)}));
       imgs.forEach(([id,im])=>{ S.imgs.set(id,im); imgN=Math.max(imgN, parseInt(id.slice(2))||0); });
       S.pages=st.pages; S.form=new Map(st.form); S.ocr=new Map(st.ocr||[]); S.meta=st.meta||null; S.fresh=st.fresh; S.rev=1; S.savedRev=0;
       for (const p of S.pages){ if (!p.id) p.id='p'+(++pgN); else pgN=Math.max(pgN, parseInt(p.id.slice(1))||0); }

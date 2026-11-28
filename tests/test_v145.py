@@ -55,3 +55,50 @@ def test_g04_recovery_keeps_each_merged_files_name(web, tmp_path):
     a.pg.locator("#mAsk.show .choice", has_text="Recover").click()
     a.pg.wait_for_function("__dudu.S.srcs.length===2 && !document.querySelector('#mAsk.show')")
     assert a.ev("__dudu.S.srcs.map(x=>x.name)") == ["alpha.pdf", "beta.pdf"]
+
+
+# ---- G-06 follow-up (Claude): drawn edits are checked by picture; correct saves must still pass
+from pypdf.generic import NameObject as _N, NumberObject as _Num
+
+
+def _verify(a, data):
+    import base64
+    return a.ev("async b => await __dudu.verifyOut(Uint8Array.from(atob(b), c=>c.charCodeAt(0)), __dudu.S.pages, false, false)",
+                base64.b64encode(data).decode())
+
+
+def _drag(a, tool, i=0, y=0.4):
+    a.tool(tool); b = a.page_box(i)
+    a.pg.mouse.move(b["x"] + 40, b["y"] + b["height"] * y); a.pg.mouse.down()
+    a.pg.mouse.move(b["x"] + b["width"] - 40, b["y"] + b["height"] * y + 20, steps=6); a.pg.mouse.up()
+
+
+def _two_pages(tmp_path, rotate=0):
+    w = PdfWriter()
+    for t in ("PAGE ONE", "PAGE TWO"):
+        p = text_page(w, t)
+        if rotate: p[_N("/Rotate")] = _Num(rotate)
+    return fixture(tmp_path, f"two-{rotate}.pdf", w)
+
+
+def test_highlight_missing_is_caught_and_correct_save_passes(web, tmp_path):
+    a = web; path = _two_pages(tmp_path); a.open(path); _drag(a, "hl")
+    a.pg.click("#bSave"); _, good = a.saved(1); a.idle()
+    assert _verify(a, good)["ok"]
+    r = _verify(a, path.read_bytes()); assert not r["ok"] and "page 1" in r["problems"][0]["msg"], r
+
+
+def test_image_missing_is_caught_and_correct_save_passes(web, files, tmp_path):
+    a = web; path = _two_pages(tmp_path); a.open(path); a.tool("img"); b = a.page_box(0)
+    with a.pg.expect_file_chooser() as fc: a.pg.mouse.click(b["x"] + b["width"] * 0.3, b["y"] + b["height"] * 0.3)
+    fc.value.set_files(str(files / "photo.jpg")); a.pg.wait_for_function("__dudu.S.pages[0].ann.some(x=>x.t==='img')", timeout=15000)
+    a.pg.click("#bSave"); _, good = a.saved(1); a.idle()
+    assert _verify(a, good)["ok"]
+    assert not _verify(a, path.read_bytes())["ok"]
+
+
+def test_edit_on_page_two_of_rotated_pages(web, tmp_path):
+    a = web; path = _two_pages(tmp_path, rotate=90); a.open(path); a.stroke(1)
+    a.pg.click("#bSave"); _, good = a.saved(1); a.idle()
+    assert _verify(a, good)["ok"], "a correct save of a rotated page must pass"
+    r = _verify(a, path.read_bytes()); assert not r["ok"] and "page 2" in r["problems"][0]["msg"], r
