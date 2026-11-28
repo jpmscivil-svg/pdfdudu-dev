@@ -36,6 +36,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.webkit.JavaScriptReplyProxy
@@ -499,6 +500,7 @@ class MainActivity : Activity() {
 
     private fun startSave(id: String, name: String, file: File, dir: File, sha: String? = null) {
         if (debuggable && testHoldSave) { pendingSave = PendingSave(id, file, dir, sha); return }          // Lab tests: as if the picker were open
+        Log.i("PDFDudu", "save $id: start hold=$testHoldSave uri=$testSaveUri target=$testSaveTarget pending=${pendingSave != null}")
         if (debuggable && testSaveUri != null) { pendingSave = PendingSave(id, file, dir, sha); writeSave(testSaveUri!!); return }
         if (debuggable && testSaveTarget != null) { pendingSave = PendingSave(id, file, dir, sha); writeSave(Uri.fromFile(testSaveTarget)); return }
         if (pendingSave != null) { dir.deleteRecursively(); saveDone(id, "busy"); return }
@@ -542,11 +544,13 @@ class MainActivity : Activity() {
                 !runCatching { contentResolver.openOutputStream(uri, "w")!!.use { o -> ps.file.inputStream().use { it.copyTo(o, 64 * 1024) } } }.isSuccess -> "partial"
                 else -> when (runCatching { contentResolver.openInputStream(uri)?.let { sha256(it) } }.getOrNull()) { local -> "saved"; null -> "saved_unverified"; else -> "mismatch" }
             }
+            Log.i("PDFDudu", "save ${ps.id}: destination=$dest result=$result")
             runCatching { File(File(cacheDir, "save").apply { mkdirs() }, "last-result").writeText(ps.id + " " + result) }
             if (debuggable) testWrites.incrementAndGet()
             ps.dir.deleteRecursively()
             main.post {
                 if (pendingSave === ps) pendingSave = null
+                Log.i("PDFDudu", "save ${ps.id}: report alive=$alive jsReady=$jsReady restored=$restoredSave")
                 if (alive && jsReady && !restoredSave) { saveDone(ps.id, result); File(File(cacheDir, "save"), "last-result").delete() }   // told: no note needed
                 else Toast.makeText(applicationContext, saveMessage(result), Toast.LENGTH_LONG).show()
                 restoredSave = false
