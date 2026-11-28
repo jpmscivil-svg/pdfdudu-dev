@@ -5,7 +5,7 @@ plugins {
 
 val ksFile: String? = System.getenv("KEYSTORE_FILE")
 // BUILD_NUMBER is set by CI (pdfdudu-dev run number + 1000, so it stays above every build from the old repository)
-val appVersion = "1.4.4"   // shown in "About"; the build number below keeps every update installable
+val appVersion = "1.4.5"   // shown in "About"; the build number below keeps every update installable
 val run = (System.getenv("BUILD_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {

@@ -1235,7 +1235,7 @@ function saveDraft(force){ return draftOp(async () => {
     await kv('readwrite', st=>{
       for (const sr of S.srcs) if (!stored.has(sr.id)){ st.put(sr.bytes, 'src:'+sr.id); stored.add(sr.id); }
       for (const [id,im] of S.imgs) if (!stored.has(id)){ st.put({bytes:im.bytes,type:im.type,w:im.w,h:im.h}, 'img:'+id); stored.add(id); }
-      return st.put({name:S.name, pages:S.pages, form:[...S.form], ocr:[...S.ocr], meta:S.meta, srcs:S.srcs.map(x=>x.id), imgs:[...S.imgs.keys()], fresh:!!S.fresh, at:Date.now()}, 'state');
+      return st.put({name:S.name, pages:S.pages, form:[...S.form], ocr:[...S.ocr], meta:S.meta, srcs:S.srcs.map(x=>x.id), srcNames:S.srcs.map(x=>x.name), imgs:[...S.imgs.keys()], fresh:!!S.fresh, at:Date.now()}, 'state');
     });
     draftRev=rev; draftWarned=false;
   } catch(e){ stored.clear(); throw e; }
@@ -1253,10 +1253,10 @@ async function recoverDraft(){
     busy(true, 'Recovering…');
     const items=[], imgs=[];
     try {
-      for (const id of st.srcs){ const bytes=await kv('readonly', x=>x.get('src:'+id)); if (!bytes) throw new Error('missing'); items.push({bytes, doc:await loadDoc(bytes), id, name:st.name}); }
+      for (const [j,id] of st.srcs.entries()){ const bytes=await kv('readonly', x=>x.get('src:'+id)); if (!bytes) throw new Error('missing'); items.push({bytes, doc:await loadDoc(bytes), id, name:st.srcNames?.[j] || st.name}); }   // older drafts have no srcNames
       for (const id of st.imgs){ const im=await kv('readonly', x=>x.get('img:'+id)); if (!im) throw new Error('missing'); im.bmp=await createImageBitmap(new Blob([im.bytes])); imgs.push([id,im]); }
       const old=keepState(); resetDoc(st.name);
-      items.forEach(it=>S.srcs.push({bytes:it.bytes, doc:it.doc, id:it.id, name:st.name, signedP:sigCheck(it.doc)}));
+      items.forEach(it=>S.srcs.push({bytes:it.bytes, doc:it.doc, id:it.id, name:it.name, signedP:sigCheck(it.doc)}));
       imgs.forEach(([id,im])=>{ S.imgs.set(id,im); imgN=Math.max(imgN, parseInt(id.slice(2))||0); });
       S.pages=st.pages; S.form=new Map(st.form); S.ocr=new Map(st.ocr||[]); S.meta=st.meta||null; S.fresh=st.fresh; S.rev=1; S.savedRev=0;
       for (const p of S.pages){ if (!p.id) p.id='p'+(++pgN); else pgN=Math.max(pgN, parseInt(p.id.slice(1))||0); }
@@ -1370,8 +1370,11 @@ function exportMd(){ return exclusive('md', async () => {
     md += `\n## Page ${i+1}\n\n${txt || '_(no text: use Recognise text)_'}\n${notes.length ? '\n'+notes.join('\n\n')+'\n' : ''}`;
   }
   busy(false); await saveDraft(true);
-  try { await dl.save({filename:S.name.replace(/\.pdf$/i,'')+'.md', data:new Blob([md])}); toast(empty ? `Exported (${empty} page${empty>1?'s':''} without text)` : 'Text exported'); }
-  catch(e){ if (e?.code!=='declined') info('Could not export', 'The file was not saved.'); }
+  const fn=S.name.replace(/\.pdf$/i,'')+'.md';
+  try { const sv=await dl.save({filename:fn, data:new Blob([md])});
+    if (sv?.unverified) return info('Exported, but not confirmed', `"${fn}" was written, but the chosen location does not let me confirm its contents. Check it before relying on it.`);
+    toast(empty ? `Exported (${empty} page${empty>1?'s':''} without text)` : 'Text exported'); }
+  catch(e){ if (e?.code!=='declined') saveFailed(e, fn); }
 }); }
 // ---------- close ----------
 const sampleBytes = async () => new Uint8Array(await (await fetch(new URL('sample.pdf', import.meta.url))).arrayBuffer());
@@ -1498,6 +1501,14 @@ const alive = tok => tok===IS.tok && $('insp').classList.contains('show');
 const hasCovers = () => S.pages.some(p=>p.ann.some(a=>a.t==='wo'));
 const isUntouchedP = P => S.srcs.length===1 && P.length===S.srcs[0].doc.numPages && P.every((p,i)=>p.src===0 && p.idx===i && !p.rot && !p.ann.length) && !S.form.size && !S.meta && !P.some(ocrFor);
 const isUntouched = () => { const P=S.pages; return S.srcs.length===1 && P.length===S.srcs[0].doc.numPages && P.every((p,i)=>p.src===0 && p.idx===i && !p.rot && !p.ann.length) && !S.form.size && !S.meta && !P.some(ocrFor); };
+// One wording for every save/export outcome that is not a confirmed save (G-01/G-02: the .md export used its own)
+function saveFailed(e, fn){
+  const c=e?.code;
+  info(c==='exists' ? 'Not saved over an existing file' : c==='unprovable' ? 'Not saved' : c==='unknown' ? 'Not sure it saved' : c==='partial' ? 'Saving failed halfway' : c==='mismatch' ? 'The saved file is different' : 'Could not save',
+    c==='exists' ? `"${fn}" already exists: save under another name.` : c==='unprovable' ? 'Could not confirm the destination was empty, so I wrote nothing. Save somewhere else.'
+    : c==='unknown' ? 'I did not get confirmation that it finished. Check the destination.' : c==='partial' ? `Saving failed halfway: "${fn}" at the destination may be incomplete (I did not delete it). Save again.`
+    : c==='mismatch' ? `I read "${fn}" back and it is not what the app wrote. Save again, preferably somewhere else.` : 'The file was not saved. Try again.');
+}
 function saveOut(fn, bytes, type='application/pdf'){
   return exclusive('save', async () => {
     if (!dl){ try { dl = await window.claude?.use?.('downloads') ?? null; } catch { dl = null; } }
@@ -1505,9 +1516,7 @@ function saveOut(fn, bytes, type='application/pdf'){
     try { const sv = await dl.save({filename:fn, data:new Blob([bytes], {type})});
       if (sv?.unverified){ info('Saved, but not confirmed', `"${fn}" was written, but the chosen location does not let me confirm its contents.`); return false; }
       toast('Saved: '+fn); return true; }
-    catch(e){ if (e?.code==='declined') return false;
-      info(e?.code==='exists' || e?.code==='unprovable' ? 'Not saved over an existing file' : e?.code==='unknown' ? 'Not sure it saved' : 'Could not save',
-        e?.code==='exists' ? 'The chosen file already exists: save under another name.' : e?.code==='unprovable' ? 'Could not confirm the destination was empty, so I wrote nothing. Save somewhere else.' : e?.code==='unknown' ? 'I did not get confirmation that it finished. Check the destination.' : e?.code==='partial' ? 'Saving failed halfway: the file at the destination may be incomplete.' : 'The file was not saved. Try again.'); return false; }
+    catch(e){ if (e?.code==='declined') return false; saveFailed(e, fn); return false; }
   });
 }
 const base = () => (IS.src?.name || S.name).replace(/\.pdf$/i,'');
