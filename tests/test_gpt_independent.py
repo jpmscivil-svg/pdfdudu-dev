@@ -354,3 +354,154 @@ def test_gpt_g04_recovered_merge_preserves_original_source_names(web, tmp_path):
     a.pg.wait_for_function("__dudu.S.srcs.length===2 && __isDirty() && !document.querySelector('#mAsk.show')")
     after = a.ev("__dudu.S.srcs.map(x=>x.name)")
     assert after == before, f"Source identity changed after recovery: {before} -> {after}"
+
+
+# Second QA pass: independent verifier, recovery metadata and Inspector corpus.
+def persisted_draft(a, timeout=15):
+    deadline = time.monotonic() + timeout
+    while not a.ev("""async () => {
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('pdfdudu',1);
+        r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+      try {
+        return await new Promise((resolve,reject)=>{const r=db.transaction('kv','readonly').objectStore('kv').get('state');
+          r.onsuccess=()=>resolve(!!r.result && r.result.pages.some(p=>p.ann.length));
+          r.onerror=()=>reject(r.error);});
+      } finally {db.close();}
+    }"""):
+        assert time.monotonic() < deadline, "draft never written"
+        time.sleep(0.2)
+
+
+def test_gpt_g05_recovery_preserves_original_file_date(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "FILE DATE CONTROL")
+    path = fixture(tmp_path, "source-date.pdf", writer)
+    a.open(path)
+    before = a.ev("__dudu.S.srcs[0].fileDate")
+    assert isinstance(before, (int, float)) and before > 0, before
+    a.stroke()
+    persisted_draft(a)
+    a.pg.reload()
+    a.pg.wait_for_selector("#mAsk.show", timeout=15000)
+    a.pg.locator("#mAsk.show .choice", has_text="Recover").click()
+    a.pg.wait_for_function("__isDirty() && !document.querySelector('#mAsk.show')")
+    after = a.ev("__dudu.S.srcs[0].fileDate ?? null")
+    assert after == before, f"Original file date lost: {before} -> {after}"
+
+
+def verify_working_copy(a, data):
+    # Deliberate verifier-boundary fault injection; do not mutate S or drive via internals.
+    return a.ev("""async b64 => await __dudu.verifyOut(
+      Uint8Array.from(atob(b64), c=>c.charCodeAt(0)), __dudu.S.pages, false, false)
+    """, payload(data))
+
+
+def test_gpt_g06_verifier_must_detect_missing_pen_annotation(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "PEN CONTROL")
+    original = fixture(tmp_path, "pen-verification.pdf", writer)
+    a.open(original)
+    a.stroke()
+    assert a.ev("__dudu.S.pages[0].ann.some(x=>x.t==='pen') || __dudu.S.pages[0].ann.length===1")
+    a.pg.click("#bSave")
+    _, good = a.saved(1)
+    a.idle()
+    assert good != original.read_bytes()
+    assert verify_working_copy(a, good)["ok"], "correct edited PDF should pass"
+    # The original has identical text, dimensions, rotation and UserUnit, but no new stroke.
+    result = verify_working_copy(a, original.read_bytes())
+    assert not result["ok"], f"Verifier accepted a file missing the entire pen edit: {result}"
+
+
+def test_gpt_g07_verifier_must_detect_missing_duplicate_text_edit(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "DUPLICATE")
+    original = fixture(tmp_path, "duplicate-text.pdf", writer)
+    a.open(original)
+    a.tool("text")
+    box = a.page_box()
+    a.pg.mouse.click(box["x"] + box["width"] * 0.15, box["y"] + box["height"] * 0.65)
+    a.pg.wait_for_selector("#mText.show")
+    a.pg.fill("#tVal", "DUPLICATE")
+    a.pg.click("#tForm button[type=submit]")
+    assert a.ev("__dudu.S.pages[0].ann.some(x=>x.t==='tx' && x.txt==='DUPLICATE')")
+    a.pg.click("#bSave")
+    _, good = a.saved(1)
+    a.idle()
+    assert PdfReader(io.BytesIO(good)).pages[0].extract_text().count("DUPLICATE") == 2
+    assert verify_working_copy(a, good)["ok"], "correct duplicated text should pass"
+    result = verify_working_copy(a, original.read_bytes())
+    assert not result["ok"], f"Verifier counted the original token as both original and added text: {result}"
+
+
+def test_gpt_p2_verifier_geometry_and_text_controls(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "VERIFY CONTROL")
+    original = fixture(tmp_path, "geometry-control.pdf", writer)
+    a.open(original)
+    assert verify_working_copy(a, original.read_bytes())["ok"]
+    wrong_text = PdfWriter()
+    text_page(wrong_text, "WRONG CONTROL")
+    r = verify_working_copy(a, pdf_bytes(wrong_text))
+    assert not r["ok"], r
+    wrong_geometry = PdfWriter()
+    p = text_page(wrong_geometry, "VERIFY CONTROL")
+    p.rotate(90)
+    r = verify_working_copy(a, pdf_bytes(wrong_geometry))
+    assert r["blocked"], r
+
+
+def test_gpt_p2_inspector_metadata_and_filename_are_literal(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "METADATA CONTROL")
+    marker = '<img id="qa-injected" src="data:," onerror="window.__qaXss=1">'
+    writer.add_metadata({"/Title": marker, "/Author": 'literal </script> & "quotes"'})
+    name = 'qa-<img id=qa-file-injected src=data:, onerror=window.__qaXss=2>.pdf'
+    a.pg.set_input_files("#fOpen", {"name": name, "mimeType": "application/pdf", "buffer": pdf_bytes(writer)})
+    a.pg.wait_for_function("(n)=>document.getElementById('name').textContent===n", arg=name)
+    a.idle()
+    a.menu("Inspector and optimisation")
+    a.pg.wait_for_function("__dudu.IS.R", timeout=30000)
+    a.pg.click("[data-tab=meta]")
+    assert a.pg.locator("#mTitle").input_value() == marker
+    assert a.pg.locator("#mAuthor").input_value() == 'literal </script> & "quotes"'
+    assert name in a.pg.locator("#inBody").inner_text()
+    assert a.pg.locator("#qa-injected, #qa-file-injected").count() == 0
+    assert not a.ev("window.__qaXss || 0")
+    for tab in ("sum", "tech", "priv", "opt"):
+        a.pg.click(f"[data-tab={tab}]")
+        assert a.pg.locator("#qa-injected, #qa-file-injected").count() == 0
+        assert not a.ev("window.__qaXss || 0")
+
+
+def test_gpt_p2_inspector_counts_and_image_ppi(web, tmp_path):
+    a = web
+    writer = PdfWriter()
+    text_page(writer, "VISIBLE TEXT IS HERE")
+    page = writer.add_blank_page(200, 200)
+    image = stream(writer, bytes([40, 90, 170]) * (72*72),
+                   Type=N("/XObject"), Subtype=N("/Image"),
+                   Width=NumberObject(72), Height=NumberObject(72),
+                   ColorSpace=N("/DeviceRGB"), BitsPerComponent=NumberObject(8))
+    page[N("/Resources")] = dictionary(XObject=dictionary(Im=image))
+    page[N("/Contents")] = stream(writer, b"q 36 0 0 36 50 50 cm /Im Do Q")
+    path = fixture(tmp_path, "inspector-ppi.pdf", writer)
+    control = PdfReader(str(path))
+    assert len(control.pages) == 2
+    im = control.pages[1]["/Resources"]["/XObject"]["/Im"].get_object()
+    expected_ppi = int(im["/Width"]) * 72 / 36
+    a.open(path)
+    a.menu("Inspector and optimisation")
+    a.pg.wait_for_function("__dudu.IS.R", timeout=30000)
+    r = a.ev("""() => {const r=__dudu.IS.R; return {
+      pages:r.file.pages, size:r.file.size, images:r.images.map(x=>({w:x.w,h:x.h,min:x.minPpi,max:x.maxPpi})),
+      fonts:r.fonts.map(x=>({name:x.name,embedded:x.embedded}))};}""")
+    assert r["pages"] == len(control.pages) and r["size"] == path.stat().st_size, r
+    assert len(r["images"]) == 1, r
+    assert r["images"][0] == {"w":72,"h":72,"min":expected_ppi,"max":expected_ppi}, r
+    assert any("Helvetica" in f["name"] and not f["embedded"] for f in r["fonts"]), r
