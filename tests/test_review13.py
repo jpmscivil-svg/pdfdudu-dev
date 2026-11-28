@@ -52,7 +52,7 @@ def test_p02_lossless_keeps_exact_samples_and_compresses_raw(web):
     assert b.get_data() == a and b["/ColorSpace"] == "/DeviceRGB"                             # identical samples, channels included
     assert b["/Filter"] == "/FlateDecode" and len(out) < path.stat().st_size / 3
     r = web.ev("""async (b) => { try { await PDFTools.optimise(Uint8Array.from(atob(b), c=>c.charCodeAt(0)), {preset:'lossless', clean:{ops:{whiten:true}, strength:'gentle'}}); return 'ok'; } catch(e){ return e.user; } }""", base64.b64encode(path.read_bytes()).decode())
-    assert "não permite limpar" in r
+    assert "cannot clean up scans" in r
 
 # ---------------------------------------------------------------- P-03: what is inspected is what is transformed
 
@@ -68,18 +68,18 @@ def test_p03_scope_original_file_vs_current_document(web):
     a, b = two_docs(web)
     web.open(a); web.pg.set_input_files("#fMerge", str(b)); web.idle(); time.sleep(.6); dismiss_info(web)
     assert web.ev("__dudu.S.pages.length") == 3
-    web.menu("Inspetor e otimização"); choose(web, "Ficheiro original: A.pdf")
+    web.menu("Inspetor e otimização"); choose(web, "Original file: A.pdf")
     web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
     assert web.ev("__dudu.IS.R.file.pages") == 2 and web.ev("__dudu.IS.src.scope") == "source"
-    assert "Para editar metadados" in (web.pg.click("[data-tab=meta]") or web.pg.text_content("#inBody"))
+    assert "To edit metadata" in (web.pg.click("[data-tab=meta]") or web.pg.text_content("#inBody"))
     web.pg.click("[data-tab=opt]"); web.pg.click("[data-act=opt]"); web.pg.wait_for_function("window.__dudu.IS.opt", timeout=60000)
     web.pg.click("[data-act=saveopt]"); name, data = web.saved(1)
-    assert name == "A-otimizado.pdf" and len(pypdf.PdfReader(io.BytesIO(data)).pages) == 2
+    assert name == "A-optimised.pdf" and len(pypdf.PdfReader(io.BytesIO(data)).pages) == 2
     web.pg.click("#inClose")
-    web.menu("Inspetor e otimização"); choose(web, "Documento atual"); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
+    web.menu("Inspetor e otimização"); choose(web, "Current document"); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
     assert web.ev("__dudu.IS.R.file.pages") == 3
     web.pg.click("[data-tab=opt]"); web.pg.click("[data-act=opt]")
-    web.pg.wait_for_selector("#mAsk.show"); assert "assinatura digital" in web.pg.text_content("#aBody")    # B is signed, even if not inspected first
+    web.pg.wait_for_selector("#mAsk.show"); assert "digital signature" in web.pg.text_content("#aBody")    # B is signed, even if not inspected first
     web.pg.click("#aCancel")
 
 def test_p03_new_document_closes_the_session(android, server):
@@ -143,24 +143,24 @@ def test_p06_reports_after_redaction_do_not_leak(web):
     path = mk(web, "titulo-secreto.pdf", """d.setTitle('NIF SEGREDO_555'); d.setAuthor('Pessoa Confidencial'); const p=d.addPage([595,842]);
       p.drawText('NIF: SEGREDO_555',{x:56,y:700,size:14,font:f}); p.drawText('Resto do documento visível',{x:56,y:600,size:14,font:f});""")
     web.open(path); b = web.page_box(); h = b["height"]; web.cover(0, 20, h*(1-712/842), b["width"]-20, h*(1-690/842))
-    web.menu("Inspetor e otimização"); choose(web, "Documento atual"); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
-    web.pg.click("[data-act=md]"); choose(web, "Exportar na mesma"); _, md = web.saved(1)
+    web.menu("Inspetor e otimização"); choose(web, "Current document"); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
+    web.pg.click("[data-act=md]"); choose(web, "Export anyway"); _, md = web.saved(1)
     assert b"SEGREDO" not in md and b"Pessoa Confidencial" not in md
     web.pg.click("[data-tab=opt]"); web.pg.click("[data-act=opt]"); web.pg.wait_for_function("window.__dudu.IS.opt", timeout=60000)
-    web.pg.click("[data-act=mdopt]"); choose(web, "Exportar"); name, md2 = web.saved(2)
-    assert name.endswith("-otimizado-relatorio.md") and b"SEGREDO" not in md2 and b"Pessoa Confidencial" not in md2
+    web.pg.click("[data-act=mdopt]"); choose(web, "Export"); name, md2 = web.saved(2)
+    assert name.endswith("-optimised-report.md") and b"SEGREDO" not in md2 and b"Pessoa Confidencial" not in md2
     web.pg.click("[data-act=saveopt]"); _, pdf = web.saved(3)
     m = pypdf.PdfReader(io.BytesIO(pdf)).metadata or {}
     assert "SEGREDO" not in json.dumps({k: str(v) for k, v in m.items()}) and not raw_contains(pdf, b"SEGREDO")
-    web.pg.click("#inClose"); web.menu("Inspetor e otimização"); choose(web, "Ficheiro original")
+    web.pg.click("#inClose"); web.menu("Inspetor e otimização"); choose(web, "Original file")
     web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000); web.pg.click("[data-act=md]")
-    web.pg.wait_for_selector("#mAsk.show"); assert web.pg.text_content("#aTitle") == "Relatório do ficheiro ORIGINAL"
+    web.pg.wait_for_selector("#mAsk.show"); assert web.pg.text_content("#aTitle") == "Report of the ORIGINAL file"
 
 def test_p06_saving_with_real_erase_drops_typed_metadata(web):
     path = mk(web, "m.pdf", "d.setTitle('Antigo'); const p=d.addPage([595,842]); p.drawText('Linha com SEGREDO_1',{x:56,y:700,size:14,font:f});")
     web.open(path); web.ev("__dudu.S.meta={title:'Título escrito antes'}")
     b = web.page_box(); h = b["height"]; web.cover(0, 20, h*(1-712/842), b["width"]-20, h*(1-690/842))
-    web.pg.click("#bSave"); choose(web, "Apagar de verdade"); _, data = web.saved(1)
+    web.pg.click("#bSave"); choose(web, "Remove for good"); _, data = web.saved(1)
     m = pypdf.PdfReader(io.BytesIO(data)).metadata
     assert "/Title" not in m and m["/Producer"] == "PDF Dudu"
 
@@ -173,14 +173,14 @@ def test_p07_image_also_used_in_annotation_appearance_is_kept(web):
       const an=C.register(C.obj({Type:'Annot',Subtype:'Stamp',Rect:[40,40,540,540],AP:{N:ap}})); p.node.set(PDFLib.PDFName.of('Annots'), C.obj([an]));""")
     R = inspect(web, path); assert R["images"][0]["complete"] is False
     st, out = engine(web, "optimise", path, {"preset": "standard"})
-    assert st["stats"]["images"] == 0 and any("anotações" in k["why"] for k in st["stats"]["skipped"])
+    assert st["stats"]["images"] == 0 and any("annotations" in k["why"] for k in st["stats"]["skipped"])
     assert img_of(out).image.size == (2400, 2400)
 
 def test_p08_images_with_transparency_are_kept(web):
     path = mk(web, "alfa.pdf", """const png=await pngCanvas(2000,2000,(x,w,h)=>{ photo(x,w,h); x.clearRect(0,0,600,600); }); const img=await d.embedPng(png);
       d.addPage([595,842]).drawImage(img,{x:0,y:200,width:200,height:200});""")
     st, out = engine(web, "optimise", path, {"preset": "standard"})
-    assert st["stats"]["images"] == 0 and any("transparência" in k["why"] for k in st["stats"]["skipped"])
+    assert st["stats"]["images"] == 0 and any("transparency" in k["why"] for k in st["stats"]["skipped"])
 
 # ---------------------------------------------------------------- P-09: XMP editing
 
@@ -196,7 +196,7 @@ def xmp_title(app, xmp, title):
 
 def test_p09_xmp_dollar_patterns_prefix_alias_and_languages(web):
     r = xmp_title(web, XMP_ALIAS, "Preço $1 $& $` fim")
-    assert r["rep"]["xmp"] == "atualizado"
+    assert r["rep"]["xmp"] == "updated"
     root = ET.fromstring(re.sub(r"<\?xpacket[^>]*\?>", "", r["xmp"]))
     DC = "{http://purl.org/dc/elements/1.1/}"; RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"; XML = "{http://www.w3.org/XML/1998/namespace}"
     titles = root.findall(f".//{DC}title"); assert len(titles) == 1                           # no duplicate dc:title under another prefix
@@ -206,7 +206,7 @@ def test_p09_xmp_dollar_patterns_prefix_alias_and_languages(web):
 def test_p09_unsupported_xmp_is_not_written(web):
     bad = XMP_ALIAS.replace("</rdf:Description>", "")                                      # malformed
     r = xmp_title(web, bad, "Novo")
-    assert r["rep"]["xmp"].startswith("não atualizado") and r["xmp"] == bad
+    assert r["rep"]["xmp"].startswith("not updated") and r["xmp"] == bad
 
 # ---------------------------------------------------------------- P-10: predictors
 
@@ -249,7 +249,7 @@ def test_p11_page_with_link_is_not_rotated(web):
       p.drawImage(img,{x:0,y:0,width:595.28,height:841.89});
       const l=d.context.register(d.context.obj({Type:'Annot',Subtype:'Link',Rect:[50,50,200,70],A:{S:'URI',URI:PDFLib.PDFString.of('https://x.pt')}})); p.node.set(PDFLib.PDFName.of('Annots'), d.context.obj([l]));""")
     st, out = engine(web, "optimise", path, {"preset": "standard", "clean": {"ops": {"deskew": True}, "strength": "gentle"}})
-    assert not any("endireitada" in o for o in st["stats"]["ops"]) and any("não endireitada" in w for w in st["stats"]["warnings"])
+    assert not any("endireitada" in o for o in st["stats"]["ops"]) and any("not straightened" in w for w in st["stats"]["warnings"])
 
 def skew_numpy(png_bytes):
     """Independent skew estimate (projection profile with numpy, not the app's code). Degrees, + = lines go down to the right."""
@@ -292,7 +292,7 @@ def test_p12_deeply_nested_reference_survives_sweep(web):
 def test_p13_marker_text_inside_a_stream_is_not_a_revision(web):
     path = mk(web, "marcador.pdf", """d.addPage([595,842]); d.catalog.set(PDFLib.PDFName.of('Nota'), d.context.register(d.context.stream('texto startxref\\n123\\n%%EOF e mais 9 0 obj',{})));""")
     R = inspect(web, path)
-    assert R["file"]["revisions"] == 1 and "cadeia" in R["file"]["revisionsMethod"]
+    assert R["file"]["revisions"] == 1 and "chain" in R["file"]["revisionsMethod"]
 
 def signed_by_hand(extra=b""):
     """A minimal PDF written byte by byte, so the signature's ByteRange can frame /Contents exactly."""
@@ -312,11 +312,11 @@ def signed_by_hand(extra=b""):
 
 def test_p13_byterange_whole_file_then_later_revision(web, tmp_path):
     p = tmp_path / "assinado-ok.pdf"; p.write_bytes(signed_by_hand())
-    R = inspect(web, p); assert R["forms"]["signatures"][0]["coverage"] == "inteiro" and R["file"]["revisions"] == 1
+    R = inspect(web, p); assert R["forms"]["signatures"][0]["coverage"] == "whole" and R["file"]["revisions"] == 1
     w2 = pypdf.PdfWriter(io.BytesIO(p.read_bytes()), incremental=True); w2.add_metadata({"/Title": "depois"}); o = io.BytesIO(); w2.write(o)
     p2 = tmp_path / "assinado-depois.pdf"; p2.write_bytes(o.getvalue())
-    R = inspect(web, p2); assert R["forms"]["signatures"][0]["coverage"] == "revisão anterior" and R["file"]["revisions"] == 2
-    assert any("versão anterior" in f["text"] for f in R["forensic"])
+    R = inspect(web, p2); assert R["forms"]["signatures"][0]["coverage"] == "earlier" and R["file"]["revisions"] == 2
+    assert any("earlier version" in f["text"] for f in R["forensic"])
 
 # ---------------------------------------------------------------- P-14 / P-15: limits, resolution policy, verification
 
@@ -324,7 +324,7 @@ def test_p14_absurd_dimensions_are_refused_before_decoding(web):
     path = mk(web, "enorme.pdf", """const s=d.context.flateStream(new Uint8Array(3000),{Type:'XObject',Subtype:'Image',Width:20000,Height:20000,ColorSpace:'DeviceRGB',BitsPerComponent:8});
       const ref=d.context.register(s); const p=d.addPage([595,842]); p.node.setXObject(PDFLib.PDFName.of('Im0'), ref); p.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(500,0,0,500,50,200), PDFLib.drawObject('Im0'), PDFLib.popGraphicsState());""")
     st, out = engine(web, "optimise", path, {"preset": "standard"})
-    assert any("demasiado grande" in k["why"] for k in st["stats"]["skipped"]) and out
+    assert any("too large" in k["why"] for k in st["stats"]["skipped"]) and out
 
 def test_p15_small_gain_keeps_resolution_and_values_are_validated(web):
     path = mk(web, "320.pdf", """const png=await pngCanvas(1333,1333,(x,w,h)=>photo(x,w,h)); const img=await d.embedPng(png); d.addPage([595,842]).drawImage(img,{x:50,y:300,width:300,height:300});""")
@@ -361,11 +361,11 @@ def test_p17_cancel_discards_result_and_original_hash_unchanged(web):
 def test_p18_native_ocr_busy_is_reported(android):
     path = scan_pdf(android, "ocr.pdf", ppi=150); android.open(path); android.ev("window.__ocrMode='busy'")
     android.menu("Reconhecer texto"); title, body = android.info()
-    assert "anterior ainda está a terminar" in body
+    assert "previous recognition is still finishing" in body
 
 def test_p19_draft_failure_warns_and_saving_still_works(web):
     path = mk(web, "quota.pdf", "d.addPage([595,842]).drawText('Texto',{x:50,y:700,size:12,font:f});")
     web.open(path)
     web.ev("(() => { IDBObjectStore.prototype.put = function(){ throw new DOMException('cheio', 'QuotaExceededError'); }; })()")
-    web.stroke(); web.pg.wait_for_function("document.getElementById('toast').textContent.includes('cópia de segurança')", timeout=8000)
+    web.stroke(); web.pg.wait_for_function("document.getElementById('toast').textContent.includes('backup copy')", timeout=8000)
     web.pg.click("#bSave"); name, data = web.saved(1); assert len(pypdf.PdfReader(io.BytesIO(data)).pages) == 1

@@ -28,7 +28,7 @@ def test_s01_unprovable_destination_keeps_document_unsaved_and_draft(androidbin,
     a = androidbin; a.open(doc(tmp_path)); a.stroke()
     a.ev("window.__saveResult='unprovable'"); a.pg.click("#bSave")
     text = dialog(a)
-    assert "Não gravei" in text and "vazio" in text
+    assert "Not saved" in text and "empty" in text
     assert a.ev("__isDirty()") and draft_matches(a)
 
 
@@ -39,7 +39,7 @@ def test_s02_lost_confirmation_after_dispatch_is_unknown_and_not_retried(android
     a.ev(f"window.__binDrop='committed'; window.__binTimeout=400; window.__binStatus='{status}'")
     a.pg.click("#bShare") if how == "share" else a.menu("Imprimir")
     text = dialog(a)
-    assert "Não sei se" in text and "Não repeti" in text, text
+    assert "Not sure" in text and "I did not repeat" in text, text
     a.pg.wait_for_timeout(2000)
     assert a.ev(f"__calls.filter(c=>c[0]==='{how}').length") == 1
 
@@ -48,5 +48,5 @@ def test_s02_failure_before_commit_says_not_used(androidbin, tmp_path):
     a = androidbin; a.open(doc(tmp_path)); a.stroke()
     a.ev("window.__binCorrupt=true"); a.pg.click("#bShare")
     text = dialog(a)
-    assert "Não consegui partilhar" in text and "não foi usado" in text
+    assert "Could not share" in text and "was not used" in text
     assert a.ev("__calls.filter(c=>c[0]==='share').length") == 0

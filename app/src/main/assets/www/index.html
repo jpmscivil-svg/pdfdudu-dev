@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -218,42 +218,42 @@ details{margin:10px 0}summary{font-weight:700;cursor:pointer;min-height:40px;dis
 </svg>
 
 <header>
-  <button id="bClose" aria-label="Fechar PDF" title="Fechar PDF"><svg class="i"><use href="#i-x"/></svg></button>
-  <span id="name">exemplo.pdf</span>
-  <button id="bMenu" aria-label="Ficheiro: abrir, juntar ou fechar" title="Ficheiro"><svg class="i"><use href="#i-open"/></svg></button>
-  <button id="bShare" aria-label="Partilhar" title="Partilhar" hidden><svg class="i"><use href="#i-share"/></svg></button>
-  <button class="save" id="bSave">Guardar</button>
-  <button id="bMore" aria-label="Mais: aspeto e sobre a app" title="Mais"><svg class="i"><use href="#i-more"/></svg></button>
+  <button id="bClose" aria-label="Close PDF" title="Close PDF"><svg class="i"><use href="#i-x"/></svg></button>
+  <span id="name">example.pdf</span>
+  <button id="bMenu" aria-label="File: open, merge or close" title="File"><svg class="i"><use href="#i-open"/></svg></button>
+  <button id="bShare" aria-label="Share" title="Share" hidden><svg class="i"><use href="#i-share"/></svg></button>
+  <button class="save" id="bSave">Save</button>
+  <button id="bMore" aria-label="More: appearance and about" title="More"><svg class="i"><use href="#i-more"/></svg></button>
 </header>
 <div class="sub">
-  <div class="seg"><button id="vDoc" class="on">Documento</button><button id="vPages">Páginas</button></div>
-  <button id="count" aria-label="Ir para a página">1 / 1</button>
-  <button id="bUndo" aria-label="Desfazer" title="Desfazer" disabled><svg class="i"><use href="#i-undo"/></svg></button>
-  <button id="bFind" aria-label="Pesquisar" title="Pesquisar"><svg class="i"><use href="#i-search"/></svg></button>
+  <div class="seg"><button id="vDoc" class="on">Document</button><button id="vPages">Pages</button></div>
+  <button id="count" aria-label="Go to page">1 / 1</button>
+  <button id="bUndo" aria-label="Undo" title="Undo" disabled><svg class="i"><use href="#i-undo"/></svg></button>
+  <button id="bFind" aria-label="Search" title="Search"><svg class="i"><use href="#i-search"/></svg></button>
 </div>
 <div id="sbar">
-  <input id="sq" type="search" placeholder="Pesquisar no PDF" enterkeyhint="search" autocomplete="off">
+  <input id="sq" type="search" placeholder="Search the PDF" enterkeyhint="search" autocomplete="off">
   <span id="sres"></span>
-  <button id="sPrev" aria-label="Resultado anterior"><svg class="i"><use href="#i-up"/></svg></button>
-  <button id="sNext" aria-label="Resultado seguinte"><svg class="i"><use href="#i-down"/></svg></button>
-  <button id="sClose" aria-label="Fechar pesquisa"><svg class="i"><use href="#i-x"/></svg></button>
+  <button id="sPrev" aria-label="Previous result"><svg class="i"><use href="#i-up"/></svg></button>
+  <button id="sNext" aria-label="Next result"><svg class="i"><use href="#i-down"/></svg></button>
+  <button id="sClose" aria-label="Close search"><svg class="i"><use href="#i-x"/></svg></button>
 </div>
 <main id="main"><div id="gbar"></div><div id="doc"></div><div id="grid"></div></main>
 <div id="opts"></div>
 <nav id="tools">
-  <button data-t="view" class="on"><svg class="i"><use href="#i-view"/></svg>Ver</button>
-  <button data-t="text"><svg class="i"><use href="#i-text"/></svg>Texto</button>
-  <button data-t="pen"><svg class="i"><use href="#i-pen"/></svg>Caneta</button>
-  <button data-t="hl"><svg class="i"><use href="#i-hl"/></svg>Realce</button>
-  <button data-t="wo"><svg class="i"><use href="#i-wo"/></svg>Tapar</button>
-  <button data-t="img"><svg class="i"><use href="#i-img"/></svg>Imagem</button>
-  <button data-t="move"><svg class="i"><use href="#i-move"/></svg>Mover</button>
+  <button data-t="view" class="on"><svg class="i"><use href="#i-view"/></svg>View</button>
+  <button data-t="text"><svg class="i"><use href="#i-text"/></svg>Text</button>
+  <button data-t="pen"><svg class="i"><use href="#i-pen"/></svg>Pen</button>
+  <button data-t="hl"><svg class="i"><use href="#i-hl"/></svg>Highlight</button>
+  <button data-t="wo"><svg class="i"><use href="#i-wo"/></svg>Redact</button>
+  <button data-t="img"><svg class="i"><use href="#i-img"/></svg>Image</button>
+  <button data-t="move"><svg class="i"><use href="#i-move"/></svg>Move</button>
   <span class="sep" aria-hidden="true"></span>
-  <button data-a="scan" aria-label="Digitalizar com a câmara"><svg class="i"><use href="#i-scan"/></svg>Digitalizar</button>
-  <button data-a="ocr" aria-label="Reconhecer texto (OCR)" hidden><svg class="i"><use href="#i-ocr"/></svg>OCR</button>
-  <button data-a="inspect" aria-label="Inspetor e otimização"><svg class="i"><use href="#i-inspect"/></svg>Inspetor</button>
-  <button data-a="print" aria-label="Imprimir" hidden><svg class="i"><use href="#i-print"/></svg>Imprimir</button>
-  <button data-a="md" aria-label="Exportar texto (.md)"><svg class="i"><use href="#i-export"/></svg>Exportar</button>
+  <button data-a="scan" aria-label="Scan with the camera"><svg class="i"><use href="#i-scan"/></svg>Scan</button>
+  <button data-a="ocr" aria-label="Recognise text (OCR)" hidden><svg class="i"><use href="#i-ocr"/></svg>OCR</button>
+  <button data-a="inspect" aria-label="Inspector and optimisation"><svg class="i"><use href="#i-inspect"/></svg>Inspector</button>
+  <button data-a="print" aria-label="Print" hidden><svg class="i"><use href="#i-print"/></svg>Print</button>
+  <button data-a="md" aria-label="Export text (.md)"><svg class="i"><use href="#i-export"/></svg>Export</button>
 </nav>
 
 <input type="file" id="fOpen" accept="application/pdf,.pdf" hidden>
@@ -263,47 +263,47 @@ details{margin:10px 0}summary{font-weight:700;cursor:pointer;min-height:40px;dis
 <input type="file" id="fScanGal" accept="image/*" multiple hidden>
 
 <div class="modal" id="mText"><form class="card" id="tForm">
-  <h2 id="tTitle">Adicionar texto</h2>
-  <textarea id="tVal" placeholder="Escreve aqui…"></textarea>
+  <h2 id="tTitle">Add text</h2>
+  <textarea id="tVal" placeholder="Type here…"></textarea>
   <p class="warn" id="tWarn"></p>
-  <div class="acts"><span class="lbl" style="margin-right:auto">Tamanho
+  <div class="acts"><span class="lbl" style="margin-right:auto">Size
     <select id="tSize"><option>8</option><option>10</option><option>12</option><option selected>14</option><option>18</option><option>24</option><option>32</option></select></span>
-    <button type="button" class="chipb" id="tCancel">Cancelar</button><button class="save" type="submit">OK</button></div>
+    <button type="button" class="chipb" id="tCancel">Cancel</button><button class="save" type="submit">OK</button></div>
 </form></div>
 <div class="modal" id="mGo"><form class="card" id="gForm">
-  <h2>Ir para a página</h2>
+  <h2>Go to page</h2>
   <input class="num" id="gNum" type="number" inputmode="numeric" min="1">
-  <div class="acts"><button type="button" class="chipb" id="gCancel">Cancelar</button><button class="save" type="submit">Ir</button></div>
+  <div class="acts"><button type="button" class="chipb" id="gCancel">Cancel</button><button class="save" type="submit">Go</button></div>
 </form></div>
 <div class="modal" id="mInfo"><div class="card"><h2 id="iTitle"></h2><div id="iBody" style="color:var(--mut)"></div>
   <div class="acts"><button class="save" id="iOk" type="button">OK</button></div></div></div>
 <div class="modal" id="mAsk"><div class="card"><h2 id="aTitle"></h2><div id="aBody" style="color:var(--mut)"></div>
   <div id="aChoices" style="display:flex;flex-direction:column;gap:8px"></div>
-  <div class="acts"><button type="button" class="chipb" id="aCancel">Cancelar</button></div></div></div>
+  <div class="acts"><button type="button" class="chipb" id="aCancel">Back</button></div></div></div>
 
-<div id="scan" role="dialog" aria-label="Digitalizar">
-  <div class="top"><b id="scTitle">Página 1</b><button class="chipb" id="scCancel">Cancelar</button></div>
+<div id="scan" role="dialog" aria-label="Scan">
+  <div class="top"><b id="scTitle">Page 1</b><button class="chipb" id="scCancel">Cancel</button></div>
   <div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
   <div>
-    <p class="hint">Arrasta os cantos vermelhos para os cantos da folha.</p>
+    <p class="hint">Drag the red corners to the corners of the sheet.</p>
     <div class="ctl">
-      <div class="seg" id="scFilter"><button data-f="color">Cor</button><button data-f="gray">Cinzento</button><button data-f="doc" class="on">Documento</button></div>
-      <button class="chipb" id="scRot" aria-label="Rodar foto"><svg class="i"><use href="#i-rot"/></svg></button>
-      <button class="chipb" id="scFull">Foto inteira</button>
+      <div class="seg" id="scFilter"><button data-f="color">Colour</button><button data-f="gray">Grey</button><button data-f="doc" class="on">Document</button></div>
+      <button class="chipb" id="scRot" aria-label="Rotate photo"><svg class="i"><use href="#i-rot"/></svg></button>
+      <button class="chipb" id="scFull">Whole photo</button>
     </div>
   </div>
-  <div class="foot"><button class="chipb" id="scMore">+ Outra página</button><button class="save" id="scDone">Concluir</button></div>
+  <div class="foot"><button class="chipb" id="scMore">+ Another page</button><button class="save" id="scDone">Done</button></div>
 </div>
 
-<div id="insp" role="dialog" aria-label="Inspetor e otimização">
-  <div class="top"><b id="inName">Inspetor</b><button class="chipb" id="inClose" style="color:var(--barInk);background:#ffffff1a">Fechar</button></div>
+<div id="insp" role="dialog" aria-label="Inspector and optimisation">
+  <div class="top"><b id="inName">Inspector</b><button class="chipb" id="inClose" style="color:var(--barInk);background:#ffffff1a">Close</button></div>
   <div id="inTabs" role="tablist"></div>
-  <div id="inProg" hidden><span id="inProgT">A trabalhar…</span><span class="pb"><i id="inProgB"></i></span><button class="chipb" id="inCancel">Cancelar</button></div>
+  <div id="inProg" hidden><span id="inProgT">Working…</span><span class="pb"><i id="inProgB"></i></span><button class="chipb" id="inCancel">Cancel</button></div>
   <div id="inBody"></div>
   <div id="inFoot"></div>
 </div>
 
-<div id="busy">A trabalhar…</div>
+<div id="busy">Working…</div>
 <div id="toast" role="status"></div>
 
 <script src="pdf-lib.min.js"></script>
@@ -311,7 +311,7 @@ details{margin:10px 0}summary{font-weight:700;cursor:pointer;min-height:40px;dis
 <script type="module" src="app.js"></script>
 <script>
 // Shown only if the editor could not start (very old WebView or missing files)
-setTimeout(function(){ if (!document.querySelector('.pg')) { var b=document.getElementById('busy'); b.textContent='Não consegui iniciar o editor. Atualiza o Android System WebView ou o Chrome.'; b.className='show'; } }, 10000);
+setTimeout(function(){ if (!document.querySelector('.pg')) { var b=document.getElementById('busy'); b.textContent='The editor could not start. Update Android System WebView or Chrome.'; b.className='show'; } }, 10000);
 </script>
 </body>
 </html>

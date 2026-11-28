@@ -68,7 +68,7 @@ def test_corrupted_transfer_is_not_reported_as_saved(androidbin):
     a = androidbin
     a.open(linked_pdf(a)); a.stroke(0); a.ev("window.__binCorrupt = true")
     a.pg.click("#bSave"); t, _ = a.info()
-    assert t == "Não foi possível guardar" and a.ev("(window.__saves||[]).length") == 0 and a.ev("__isDirty()")
+    assert t == "Could not save" and a.ev("(window.__saves||[]).length") == 0 and a.ev("__isDirty()")
 
 def test_share_and_ocr_use_binary_channel(androidbin):
     a = androidbin
@@ -93,7 +93,7 @@ def test_failed_verification_stops_the_save(web):
     web.ev("""() => { const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m, t){
       if (m && m.job){ m = {...m, job:{...m.job, pages:m.job.pages.slice(0,-1), inPlace:false}}; } return real.call(this, m, t); }; }""")
     web.pg.click("#bSave"); t, body = web.info()
-    assert t == "A verificação do ficheiro falhou" and "2 páginas em vez de 3" in body      # structural: no override offered
+    assert t == "The file check failed" and "2 pages instead of 3" in body      # structural: no override offered
     time.sleep(0.3); assert web.ev("(window.__saves||[]).length") == 0 and web.ev("__isDirty()")
 
 def test_text_difference_on_ordinary_save_can_be_overridden_but_is_recorded(web):
@@ -101,8 +101,8 @@ def test_text_difference_on_ordinary_save_can_be_overridden_but_is_recorded(web)
     web.ev("""() => { const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m, t){
       if (m && m.job){ m = {...m, job:{...m.job, pages:m.job.pages.map((p,i)=>i===1 ? {...p, ann:[...p.ann, {t:'tx', x:60, y:500, s:12, c:'#000000', txt:'EXTRA', r:0}]} : p)}}; } return real.call(this, m, t); }; }""")
     web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show")
-    assert "A verificação encontrou diferenças" in web.pg.text_content("#mAsk") and "página 2" in web.pg.text_content("#mAsk")
-    web.pg.locator(".choice", has_text="Guardar mesmo assim").click(); web.saved(1)
+    assert "The check found differences" in web.pg.text_content("#mAsk") and "page 2" in web.pg.text_content("#mAsk")
+    web.pg.locator(".choice", has_text="Save anyway").click(); web.saved(1)
     assert web.ev("__dudu.REVS.at(-1).verified") == "overridden"
 
 def test_rotation_is_checked_even_when_size_matches(web):
@@ -111,7 +111,7 @@ def test_rotation_is_checked_even_when_size_matches(web):
     web.ev("""() => { const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m, t){
       if (m && m.job){ m = {...m, job:{...m.job, pages:m.job.pages.map(p=>({...p, rot:180}))}}; } return real.call(this, m, t); }; }""")
     web.pg.click("#bSave"); t, body = web.info()
-    assert t == "A verificação do ficheiro falhou" and "rodada 180°" in body
+    assert t == "The file check failed" and "rotated 180°" in body
 
 # ---------------------------------------------------------------- Q-01 / Q-02: nothing hidden survives
 
@@ -151,7 +151,7 @@ def assert_no_secrets(data, needle):
 def test_redaction_rebuilds_every_page_and_carries_nothing_shared(web):
     p = shared_pdf(web); needle = secret_image_needle(p)
     web.open(p); b = web.page_box(1); web.cover(1, 10, 10, b["width"] - 10, b["height"] - 10)
-    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Apagar de verdade").click()
+    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Remove for good").click()
     _, data = web.saved(1); r = pypdf.PdfReader(io.BytesIO(data))
     assert len(r.pages) == 2 and page_objects(data) == 2 and pdf_text(data).strip() == ""
     assert all(not (pg["/Resources"].get("/Font") or {}) for pg in r.pages) and not any("/PieceInfo" in pg or "/Metadata" in pg or "/Thumb" in pg for pg in r.pages)
@@ -161,7 +161,7 @@ def test_redaction_rebuilds_every_page_and_carries_nothing_shared(web):
 def test_redacted_current_copy_in_the_inspector_carries_nothing_shared(web):
     p = shared_pdf(web); needle = secret_image_needle(p)
     web.open(p); b = web.page_box(1); web.cover(1, 10, 10, b["width"] - 10, b["height"] - 10)
-    web.menu("Inspetor e otimização"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Documento atual").click()
+    web.menu("Inspetor e otimização"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Current document").click()
     web.pg.wait_for_function("window.__dudu.IS.R", timeout=30000)
     web.pg.click("[data-tab=opt]"); web.pg.click("[data-act=opt]"); web.pg.wait_for_function("window.__dudu.IS.opt", timeout=60000)
     web.pg.click("[data-act=saveopt]"); _, data = web.saved(1)
@@ -257,7 +257,7 @@ def test_lost_commit_ack_times_out_and_aborts_without_saving(androidbin):
     a = androidbin
     a.open(linked_pdf(a)); a.stroke(0); a.ev("window.__binDrop = 'received'; window.__binTimeout = 800")
     a.pg.click("#bSave"); t, _ = a.info()
-    assert t == "Não foi possível guardar" and "aborted" in a.ev("__bin.log") and a.ev("(window.__saves||[]).length") == 0
+    assert t == "Could not save" and "aborted" in a.ev("__bin.log") and a.ev("(window.__saves||[]).length") == 0
 
 def test_ocr_goes_through_the_binary_channel(androidbin):
     a = androidbin
@@ -273,7 +273,7 @@ def test_q09_stream_expanding_past_the_cap_is_refused_before_full_decode(web):
     r = web.ev("""async () => { const d=await PDFLib.PDFDocument.create(), p=d.addPage([595,842]);
       const z=new Uint8Array(200e6); const s=d.context.flateStream(z); const ref=d.context.register(s); p.node.addContentStream(ref);
       const b=await d.save(); const t0=performance.now(); const R=await PDFTools.inspect(b, {}); return {ms:performance.now()-t0, limits:R.limits}; }""")
-    assert any("Não consegui ler o conteúdo" in x for x in r["limits"]), r
+    assert any("Could not read the content" in x for x in r["limits"]), r
 
 def test_q10_image_also_drawn_by_an_unread_appearance_is_not_recompressed(web):
     p = web.make_pdf("ap.pdf", JPEG_CANVAS + """const {PDFName}=PDFLib, N=n=>PDFName.of(n);
@@ -285,14 +285,14 @@ def test_q10_image_also_drawn_by_an_unread_appearance_is_not_recompressed(web):
       const an=d.context.register(d.context.obj({Type:'Annot', Subtype:'Stamp', Rect:[0,0,10,10], AP:{N:ap}})); pg.node.set(N('Annots'), d.context.obj([an]));""")
     R, _ = engine(web, "inspect", p)
     im = [i for i in R["images"] if not i.get("isSMask")][0]
-    assert im["complete"] is False and "anotações" in im["unknownWhy"]
+    assert im["complete"] is False and "annotations" in im["unknownWhy"]
     O, _ = engine(web, "optimise", p, {"preset": "screen"})
     assert O["stats"]["images"] == 0
 
 def test_q12_dangling_reference_stops_object_removal(web):
     p = web.make_pdf("dangling.pdf", "d.addPage([595,842]).drawText('Ola',{x:50,y:700,size:12,font:f}); d.catalog.set(PDFLib.PDFName.of('Foo'), PDFLib.PDFRef.of(9999,0));")
     O, _ = engine(web, "optimise", p, {"preset": "standard"})
-    assert any("inexistentes" in w for w in O["stats"]["warnings"])
+    assert any("missing objects" in w for w in O["stats"]["warnings"])
 
 def test_q13_value_split_across_text_fragments_is_still_found(web):
     p = web.make_pdf("frag.pdf", """d.setAuthor('CONFIDENCIAL'); const pg=d.addPage([595,842]);
@@ -308,9 +308,9 @@ def test_q13_nothing_to_look_for_is_unknown_not_clean(web):
 
 def test_q14_xmp_with_comments_or_duplicated_properties_is_not_edited(web):
     r = xmp_title(web, XMP_ALIAS.replace("<rdf:Description", "<!-- <d:title>falso</d:title> --><rdf:Description"), "Novo")
-    assert r["rep"]["xmp"].startswith("não atualizado")
+    assert r["rep"]["xmp"].startswith("not updated")
     dup = XMP_ALIAS.replace("</rdf:RDF>", '<rdf:Description rdf:about="" xmlns:d="http://purl.org/dc/elements/1.1/" d:title="outro"/></rdf:RDF>')
-    assert xmp_title(web, dup, "Novo")["rep"]["xmp"].startswith("não atualizado")
+    assert xmp_title(web, dup, "Novo")["rep"]["xmp"].startswith("not updated")
 
 def test_q14_clearing_title_keeps_other_languages(web):
     r = xmp_title(web, XMP_ALIAS, "")
@@ -374,9 +374,9 @@ def test_r01_dangling_reference_is_never_written_and_images_copy_is_offered(web)
       p1.node.setXObject(PDFName.of('Ghost'), PDFRef.of(9999,0)); p1.node.addContentStream(d.context.register(d.context.stream('q /Ghost Do Q')));""")
     web.open(p); web.ev("() => { const S=__dudu.S; S.pages=[S.pages[0]]; S.rev++; }")
     web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show")
-    assert "referências internas" in web.pg.text_content("#mAsk")
+    assert "internal references" in web.pg.text_content("#mAsk")
     web.pg.click("#aCancel"); time.sleep(0.4); assert web.ev("(window.__saves||[]).length") == 0
-    web.pg.click("#bSave"); _choose(web, "Guardar como imagens"); _, data = web.saved(1)
+    web.pg.click("#bSave"); _choose(web, "Save as images"); _, data = web.saved(1)
     assert len(pypdf.PdfReader(io.BytesIO(data)).pages) == 1 and pdf_text(data).strip() == ""
 
 def test_r02_unreadable_content_with_shared_secret_refuses_or_rasterises(web):
@@ -390,8 +390,8 @@ def test_r02_unreadable_content_with_shared_secret_refuses_or_rasterises(web):
         if o.get_object().get("/Subtype") == "/Image": needle = o.get_object()._data[:64]
     web.open(p); web.ev("() => { const S=__dudu.S; S.pages=[S.pages[0]]; S.rev++; }")
     web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show")
-    assert "não ficam escondidas" in web.pg.text_content("#mAsk")
-    web.pg.locator(".choice", has_text="Guardar como imagens").click(); _, data = web.saved(1)
+    assert "are not left hidden" in web.pg.text_content("#mAsk")
+    web.pg.locator(".choice", has_text="Save as images").click(); _, data = web.saved(1)
     assert needle not in data and pdf_text(data).strip() == ""
 
 def test_r03_forms_without_resources_and_default_colour_space_survive_pruning(web):
@@ -442,19 +442,19 @@ def test_r04_unknown_outcome_after_commit_is_reported_as_unknown_not_failed(andr
     a.open(linked_pdf(a)); a.stroke(0)
     a.ev("window.__binDrop = 'committed'; window.__binTimeout = 600; window.__saveDelay = 5000; window.__binDoneIds = new Proxy([], {get:(t,k)=> k==='includes' ? ()=>false : t[k]})")
     a.pg.click("#bSave"); t, _ = a.info()
-    assert t == "Não sei se gravou" and a.ev("__isDirty()")
+    assert t == "Not sure it saved" and a.ev("__isDirty()")
 
 def test_r05_unverified_destination_keeps_the_draft(androidbin):
     a = androidbin
     a.open(linked_pdf(a)); a.stroke(0); a.ev("window.__saveResult = 'saved_unverified'")
     a.pg.click("#bSave"); t, _ = a.info()
-    assert t == "Gravado, mas sem confirmação" and a.ev("__isDirty()")
+    assert t == "Saved, but not confirmed" and a.ev("__isDirty()")
 
 def test_r06_existing_destination_is_not_overwritten_message(androidbin):
     a = androidbin
     a.open(linked_pdf(a)); a.stroke(0); a.ev("window.__saveResult = 'exists'")
     a.pg.click("#bSave"); t, _ = a.info()
-    assert t == "Não gravei por cima" and a.ev("__isDirty()")
+    assert t == "Not saved over an existing file" and a.ev("__isDirty()")
 
 # ---------------------------------------------------------------- 1.4.1 review: R-08 / R-09 (what the verification must catch)
 
@@ -468,13 +468,13 @@ def test_r08_cleaned_copy_that_lost_all_its_text_is_blocked(web):
     src = web.make_pdf("comtexto.pdf", "d.addPage([595,842]).drawText('Contrato importante',{x:50,y:700,size:20,font:f});")
     bad = web.make_pdf("semtexto.pdf", "d.addPage([595,842]);")
     r = web.ev(VERIFY_PAIR, [_b64(src), _b64(bad), True])
-    assert r["blocked"] and any("texto não ficou igual" in p["msg"] for p in r["problems"])
+    assert r["blocked"] and any("text is not the same" in p["msg"] for p in r["problems"])
 
 def test_r09_page_that_lost_an_image_is_blocked_even_with_the_same_text(web):
     src = web.make_pdf("img.pdf", JPEG_CANVAS + "const p=d.addPage([595,842]); p.drawText('Legenda',{x:50,y:780,size:14,font:f}); const png=await pngCanvas(400,300,(x,w,h)=>photo(x,w,h)); p.drawImage(await d.embedPng(png),{x:50,y:300,width:400,height:300});")
     bad = web.make_pdf("semimg.pdf", "d.addPage([595,842]).drawText('Legenda',{x:50,y:780,size:14,font:f});")
     r = web.ev(VERIFY_PAIR, [_b64(src), _b64(bad), True])
-    assert r["blocked"] and any("visivelmente diferente" in p["msg"] for p in r["problems"]) and r["visualChecked"] == 1
+    assert r["blocked"] and any("visibly different" in p["msg"] for p in r["problems"]) and r["visualChecked"] == 1
 
 def test_r08_typed_text_missing_from_the_output_is_caught(web):
     web.open(linked_pdf(web))
@@ -482,7 +482,7 @@ def test_r08_typed_text_missing_from_the_output_is_caught(web):
     web.ev("""() => { const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m, t){
       if (m && m.job){ m = {...m, job:{...m.job, pages:m.job.pages.map(p=>({...p, ann:p.ann.filter(a=>a.t!=='tx')}))}}; } return real.call(this, m, t); }; }""")
     web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show")
-    assert "o texto que escreveste não ficou" in web.pg.text_content("#mAsk")
+    assert "the text you typed is not in the file" in web.pg.text_content("#mAsk")
 
 def test_r08_form_value_not_written_is_caught(web):
     from test_pdfdudu import form_pdf
@@ -490,12 +490,12 @@ def test_r08_form_value_not_written_is_caught(web):
     web.ev("""() => { const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m, t){
       if (m && m.job){ m = {...m, job:{...m.job, form:m.job.form.map(([k,v])=>[k, typeof v==='string' && v==='Maria' ? 'Outra' : v])}}; } return real.call(this, m, t); }; }""")
     web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show")
-    assert 'campo "nome"' in web.pg.text_content("#mAsk")
+    assert 'field "nome"' in web.pg.text_content("#mAsk")
 
 def test_r09_redaction_is_compared_with_the_covered_picture_including_rotated_pages(web):
     web.open(secret_pdf_rot(web)); web.ev("() => { __dudu.S.pages[1].rot = 90; __dudu.S.rev++; }"); time.sleep(0.5)
     b = web.page_box(0); web.cover(0, 20, 60, b["width"] - 20, 140)
-    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Apagar de verdade").click()
+    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Remove for good").click()
     web.saved(1); v = web.ev("__dudu.lastVerify")
     assert v["ok"] and v["visualChecked"] == 2 and v["textChecked"] == 2
 
@@ -510,8 +510,8 @@ def test_r13_action_chain_too_long_is_refused_not_truncated(web):
     try:
         engine(web, "privacyClean", p, {"links": True}); assert False, "should refuse"
     except Exception as e:
-        assert "Error: chain" in str(e)      # carries the user message "cadeia de ações demasiado longa"
+        assert "Error: chain" in str(e)      # carries the user message "chain of actions too long"
 
 def test_r14_two_prefixes_for_one_namespace_are_not_edited(web):
     two = XMP_ALIAS.replace('xmlns:d="http://purl.org/dc/elements/1.1/">', 'xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:dc="http://purl.org/dc/elements/1.1/">')
-    assert xmp_title(web, two, "Novo")["rep"]["xmp"].startswith("não atualizado")
+    assert xmp_title(web, two, "Novo")["rep"]["xmp"].startswith("not updated")

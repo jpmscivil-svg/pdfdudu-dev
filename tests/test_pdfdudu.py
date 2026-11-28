@@ -25,7 +25,7 @@ def test_annotations_saved_in_place(web):
     web.tool("text"); b = web.page_box(); web.pg.mouse.click(b["x"] + 40, b["y"] + 480)
     web.pg.fill("#tVal", "Olá João — ação ç"); web.pg.click("#tForm button[type=submit]")
     web.pg.click("#bSave"); name, data = web.saved(1)
-    assert name == "exemplo-editado.pdf"
+    assert name == "example-edited.pdf"
     r = pypdf.PdfReader(io.BytesIO(data)); assert len(r.pages) == 2
     assert "Olá João — ação ç" in pdf_text(data)
     assert r.get_fields()["nome"] is not None          # the form survived (edited in place)
@@ -52,7 +52,7 @@ def test_redaction_removes_covered_text_from_the_file(web):
     b = web.page_box(); h = b["height"]
     # cover the whole page area around y=700pt
     web.cover(0, 20, h * (1 - 712 / 842), b["width"] - 20, h * (1 - 690 / 842))
-    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Apagar de verdade").click()
+    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Remove for good").click()
     _, data = web.saved(1)
     r = pypdf.PdfReader(io.BytesIO(data))
     assert len(r.pages) == 2
@@ -65,14 +65,14 @@ def test_markdown_export_is_blocked_while_text_is_covered(web):
     web.open(secret_pdf(web))
     b = web.page_box(); h = b["height"]; web.cover(0, 20, h * (1 - 712 / 842), b["width"] - 20, h * (1 - 690 / 842))
     web.menu("Exportar texto"); title, _ = web.info()
-    assert title == "Exportação bloqueada"
+    assert title == "Export blocked"
     assert web.ev("(window.__saves||[]).length") == 0
 
 
 def test_markdown_export_without_covers(web):
     web.open(secret_pdf(web)); web.menu("Exportar texto"); name, data = web.saved(1)
     md = data.decode()
-    assert name == "segredo.md" and "## Página 1" in md and "SEGREDO_123456" in md and "## Página 2" in md
+    assert name == "segredo.md" and "## Page 1" in md and "SEGREDO_123456" in md and "## Page 2" in md
 
 
 # ---------------------------------------------------------------- forms (R-04, R-05, N-06)
@@ -100,7 +100,7 @@ def test_repeated_field_reaches_unseen_page_before_rasterising(web):
     web.open(form_pdf(web))
     web.pg.locator(".pg").nth(0).locator(".fl input:not([type=checkbox])").fill("Maria"); web.pg.locator("#name").click()
     b = web.page_box(); web.cover(0, 300, 300, 380, 340)
-    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Apagar de verdade").click()
+    web.pg.click("#bSave"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Remove for good").click()
     web.saved(1)
     vals = web.ev("""(async()=>{ const doc=__dudu.S.srcs[0].doc, out=[];
       for (const n of [1,3]){ const a=(await (await doc.getPage(n)).getAnnotations()).find(x=>x.fieldName==='nome'); out.push(doc.annotationStorage.getRawValue(a.id)?.value); }
@@ -112,7 +112,7 @@ def test_form_write_failure_blocks_save(android):
     android.open(form_pdf(android))
     android.ev("__dudu.S.form.set('0|naoexiste','x')")
     android.pg.click("#bSave"); title, body = android.info()
-    assert title == "Não consegui gravar o formulário" and "naoexiste" in body
+    assert title == "Could not save the form" and "naoexiste" in body
     assert android.ev("__saves.length") == 0
 
 
@@ -168,20 +168,20 @@ def test_ocr_layer_search_save_and_undo(android):
 def test_ocr_timeout_releases_the_app(android):
     android.open(scan_pdf(android)); android.ev("window.__ocrMode='never'")
     android.menu("Reconhecer texto"); title, _ = android.info()
-    assert title == "O reconhecimento parou"
+    assert title == "Recognition stopped"
     android.idle(); assert android.ev("__dudu.S.ocr.size") == 0
 
 
 def test_empty_ocr_is_not_stored_as_done(android):
     android.open(scan_pdf(android)); android.ev("window.__ocrMode='empty'")
     android.menu("Reconhecer texto"); title, _ = android.info()
-    assert title == "Não encontrei texto" and android.ev("__dudu.S.ocr.size") == 0
+    assert title == "No text found" and android.ev("__dudu.S.ocr.size") == 0
     assert android.ev("__dudu.S.hist.length") == 0
 
 
 def test_ocr_on_page_with_text_is_not_added_to_pdf(android):
     android.open(secret_pdf(android)); android.menu("Reconhecer texto")
-    android.pg.wait_for_selector("#mAsk.show"); android.pg.locator(".choice", has_text="Reconhecer na mesma").click(); android.idle()
+    android.pg.wait_for_selector("#mAsk.show"); android.pg.locator(".choice", has_text="Recognise anyway").click(); android.idle()
     assert android.ev("[...__dudu.S.ocr.values()].every(o=>o.native)")
     android.stroke(); android.pg.click("#bSave"); _, data = android.saved(1)
     assert "arrendamento" not in pdf_text(data)
@@ -227,10 +227,10 @@ def test_quick_swipe_scrolls_instead_of_dragging(browser, server, files):
 
 def test_select_extract_uses_page_identity(web):
     web.open(numbered_pdf(web)); web.pg.click("#vPages"); time.sleep(0.6)
-    web.pg.locator("#gbar button", has_text="Selecionar").click()
+    web.pg.locator("#gbar button", has_text="Select").click()
     for i in (1, 3): web.pg.locator(".th").nth(i).click(position={"x": 60, "y": 80})
-    web.pg.locator("#gbar button", has_text="Extrair").click(); name, data = web.saved(1)
-    assert name == "numeros-paginas-2_4.pdf"
+    web.pg.locator("#gbar button", has_text="Extract").click(); name, data = web.saved(1)
+    assert name == "numeros-pages-2_4.pdf"
     assert [p.extract_text().strip() for p in pypdf.PdfReader(io.BytesIO(data)).pages] == ["PAGINA_2", "PAGINA_4"]
 
 
@@ -250,7 +250,7 @@ def test_merge_is_all_or_nothing(web, files):
     web.open(numbered_pdf(web, 2))
     web.pg.set_input_files("#fMerge", [str(form_pdf(web)), str(files / "corrupt.pdf")])
     title, body = web.info()
-    assert "Nenhum dos ficheiros" in body and web.ev("__dudu.S.pages.length") == 2
+    assert "None of the files" in body and web.ev("__dudu.S.pages.length") == 2
 
 
 def test_search_updates_after_merge(web):
@@ -271,13 +271,13 @@ def test_file_from_other_app_via_one_time_url(android, server):
 def test_draft_is_recovered_after_restart(browser, server, files):
     a = App(browser, server, ANDROID_STUB, files); a.open(form_pdf(a)); a.stroke(); time.sleep(2.6)
     a.pg.reload(); a.pg.wait_for_selector("#mAsk.show", timeout=15000)
-    assert a.pg.text_content("#aTitle") == "Recuperar trabalho?"
+    assert a.pg.text_content("#aTitle") == "Recover your work?"
     assert a.ev("document.getElementById('aCancel').hidden")
-    a.pg.locator(".choice", has_text="Recuperar").click()
+    a.pg.locator(".choice", has_text="Recover").click()
     a.pg.wait_for_function("document.getElementById('name').textContent==='form.pdf'")
     assert a.ev("__dudu.S.pages[0].ann.length") == 1 and a.ev("__isDirty()") is True
     # discarding removes it for good
-    a.pg.reload(); a.pg.wait_for_selector("#mAsk.show", timeout=15000); a.pg.locator(".choice", has_text="Descartar").click(); time.sleep(0.5)
+    a.pg.reload(); a.pg.wait_for_selector("#mAsk.show", timeout=15000); a.pg.locator(".choice", has_text="Discard").click(); time.sleep(0.5)
     a.pg.reload(); a.pg.wait_for_function("document.querySelectorAll('.pg').length===2"); time.sleep(1)
     assert not a.ev("document.getElementById('mAsk').classList.contains('show')")
     a.close()
@@ -293,7 +293,7 @@ def test_native_scan_result_and_cancel(android, server):
     android.menu("Digitalizar"); android.pg.wait_for_function("__calls.filter(c=>c[0]==='scan').length===2")
     android.ev(f"setTimeout(()=>window.__scanResultUrl({json.dumps(server.replace('index.html','sample.pdf'))}, 2))")
     android.pg.wait_for_selector("#mAsk.show"); assert android.ev("document.getElementById('aCancel').hidden")
-    android.pg.locator(".choice", has_text="Juntar").click(); android.idle()
+    android.pg.locator(".choice", has_text="Add to the end").click(); android.idle()
     assert android.ev("__dudu.S.pages.length") == 5
 
 
@@ -304,9 +304,9 @@ def test_builtin_scanner_rejects_crossed_corners_and_keeps_photo(web, files):
       return [c.x+ox+q[0][0]*s, c.y+oy+q[0][1]*s, c.x+ox+q[2][0]*s, c.y+oy+q[2][1]*s]; })()""")
     web.pg.mouse.move(r[0], r[1]); web.pg.mouse.down(); web.pg.mouse.move(r[2] + 5, r[3] + 5, steps=4); web.pg.mouse.up()
     web.pg.click("#scDone"); title, _ = web.info()
-    assert title == "Cantos inválidos" and web.ev("!!__dudu.SC.src")
+    assert title == "Invalid corners" and web.ev("!!__dudu.SC.src")
     web.pg.click("#scFull"); web.pg.click("#scDone")
-    web.pg.wait_for_function("document.getElementById('name').textContent.startsWith('digitalizacao')", timeout=15000)
+    web.pg.wait_for_function("document.getElementById('name').textContent.startsWith('scan')", timeout=15000)
     web.idle(); assert web.ev("__dudu.S.pages.length") == 1
 
 
@@ -315,5 +315,5 @@ def test_builtin_scanner_rejects_crossed_corners_and_keeps_photo(web, files):
 def test_close_returns_to_welcome_and_resets_modes(web):
     web.open(numbered_pdf(web)); web.pg.click("#vPages"); time.sleep(0.4)
     web.pg.click("#bClose"); web.idle(); time.sleep(0.4)
-    assert web.pg.text_content("#name") == "exemplo.pdf"
+    assert web.pg.text_content("#name") == "example.pdf"
     assert not web.ev("document.body.classList.contains('pages') || document.body.classList.contains('gedit')")

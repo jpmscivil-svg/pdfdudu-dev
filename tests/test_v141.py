@@ -9,22 +9,22 @@ def choices(a):
 
 def test_folder_menu_has_only_file_actions(web):
     web.pg.click("#bMenu")
-    assert choices(web) == ["Abrir PDF", "Juntar outro PDF"]          # sample document: nothing to close
+    assert choices(web) == ["Open PDF", "Merge another PDF"]          # sample document: nothing to close
 
 
 def test_more_menu_has_look_and_about(web):
     web.pg.click("#bMore")
     c = choices(web)
-    assert c[0].startswith("Aspeto") and c[1] == "Sobre o PDF Dudu"
+    assert c[0].startswith("Appearance") and c[1] == "About PDF Dudu"
 
 
 def test_about_shows_version_and_opens_releases_page_on_android(android):
     a = android
     a.ev("window.AndroidBridge.version=()=> '1.4.1 (build 1022)'; window.__opened=0; window.AndroidBridge.openReleases=()=>{ window.__opened++; }; 1")
-    a.pg.click("#bMore"); a.pg.locator("#mAsk.show .choice", has_text="Sobre o PDF Dudu").click()
+    a.pg.click("#bMore"); a.pg.locator("#mAsk.show .choice", has_text="About PDF Dudu").click()
     a.pg.wait_for_function("document.getElementById('aTitle').textContent==='PDF Dudu'")
     assert "1.4.1 (build 1022)" in a.ev("document.getElementById('aBody').textContent")
-    a.pg.locator("#mAsk.show .choice", has_text="Ver se há versão nova").click()
+    a.pg.locator("#mAsk.show .choice", has_text="Check for a new version").click()
     assert a.ev("window.__opened") == 1
 
 

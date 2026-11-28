@@ -157,7 +157,14 @@ class App:
         self.pg.mouse.move(b["x"] + x0, b["y"] + y0); self.pg.mouse.down()
         self.pg.mouse.move(b["x"] + x1, b["y"] + y1, steps=5); self.pg.mouse.up()
 
+    # The app is in English since 1.4.2; tests written earlier (including GPT's) use the Portuguese names.
+    LEGACY = {"Inspetor e otimização": "Inspector and optimisation", "Imprimir": "Print", "Digitalizar": "Scan",
+              "Exportar texto": "Export text", "Reconhecer texto": "Recognise text", "Aspeto": "Appearance",
+              "Sobre o PDF Dudu": "About PDF Dudu", "Abrir PDF": "Open PDF", "Juntar outro PDF": "Merge another PDF",
+              "Fechar PDF": "Close PDF"}
+
     def menu(self, label):
+        label = self.LEGACY.get(label, label)
         # 1.4.1: document tools are in the bottom bar (labelled by aria-label), files in the folder menu,
         # look and "about" in the ⋯ menu. Same entry point for every test.
         btn = self.pg.locator(f'#tools button[data-a][aria-label*="{label}"]:not([hidden])')

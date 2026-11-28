@@ -61,12 +61,12 @@ def test_inspector_digital_contract_properties_and_metadata(web):
     assert R["file"]["pages"] == 3 and R["summary"]["digital"] == 3 and R["summary"]["scans"] == 0
     assert R["info"]["Title"] == "Contrato de prestação" and R["info"]["Author"] == "Rita Advogada" and R["lang"] == "pt-PT"
     assert any(f["name"] == "Helvetica" and f["standard"] for f in R["fonts"])
-    assert any("Não há imagens" in r for r in R["recs"])
-    assert any(p["cat"] == "autor" and "Rita Advogada" in p["values"] for p in R["privacy"])
+    assert any("There are no images" in r for r in R["recs"])
+    assert any(p["cat"] == "author" and "Rita Advogada" in p["values"] for p in R["privacy"])
     web.pg.click("[data-tab=meta]")
     assert web.pg.input_value("#mTitle") == "Contrato de prestação"
     body = web.pg.text_content("#inBody")
-    assert "Data do ficheiro" in body and "Dentro do PDF" in body and "sem XMP" in body       # filesystem vs embedded, unknown shown as such
+    assert "File date" in body and "Inside the PDF" in body and "no XMP" in body       # filesystem vs embedded, unknown shown as such
 
 
 def test_effective_ppi_follows_scale_and_rotation(web):
@@ -92,7 +92,7 @@ def test_optimise_600ppi_scan_via_ui_is_smaller_and_keeps_metadata(web):
     assert st["target"] == 300 and st["effMin"] == 300 and st["images"] == 1
     assert st["reduction"] > 0.5, st
     web.pg.click("[data-act=saveopt]"); name, data = web.saved(1)
-    assert name == "scan600-otimizado.pdf"
+    assert name == "scan600-optimised.pdf"
     r = pypdf.PdfReader(io.BytesIO(data)); assert len(r.pages) == 1
     assert r.metadata["/Author"] == "Autor Original" and r.metadata["/Producer"] == "Scanner XYZ"   # metadata not overwritten
     img = r.pages[0].images[0]; assert img.image.size == (1240, 1748)
@@ -132,7 +132,7 @@ def test_lossless_merges_duplicates_without_touching_pixels(web):
     R = inspect(web, path)
     assert sum(len(g) for g in R["duplicates"]) == 3
     st, out = engine(web, "optimise", path, {"preset": "lossless"}); st = st["stats"]
-    assert any("repetidos juntados" in o for o in st["ops"]) and st["images"] == 0
+    assert any("repeated image(s)/font(s) merged" in o for o in st["ops"]) and st["images"] == 0
     r = pypdf.PdfReader(io.BytesIO(out))
     xo = [p["/Resources"]["/XObject"] for p in r.pages]
     refs = {v.idnum for x in xo for v in x.values()}
@@ -145,7 +145,7 @@ def test_lossless_merges_duplicates_without_touching_pixels(web):
 def test_low_resolution_is_warned_not_upscaled(web):
     path = mk(web, "baixa.pdf", """const jb=await jpegCanvas(400,566,(x,w,h)=>textScan(x,w,h)); const img=await d.embedJpg(jb); d.addPage([595,842]).drawImage(img,{x:0,y:0,width:595,height:842});""")
     st, out = engine(web, "optimise", path, {"preset": "standard"}); st = st["stats"]
-    assert any("abaixo dos 300" in w for w in st["warnings"])
+    assert any("below the 300" in w for w in st["warnings"])
     assert pypdf.PdfReader(io.BytesIO(out)).pages[0].images[0].image.size == (400, 566)
 
 
@@ -160,7 +160,7 @@ def test_print_size_changes_the_pixels_needed_not_the_page(web):
 def test_no_gain_is_reported(web):
     path = mk(web, "pequeno.pdf", "d.addPage([595,842]).drawText('Só texto',{x:50,y:700,size:12,font:f});")
     st, out = engine(web, "optimise", path, {"preset": "standard"})
-    assert any("manter o original" in w for w in st["stats"]["warnings"])
+    assert any("keeping the original" in w for w in st["stats"]["warnings"])
 
 
 # ---------------------------------------------------------------- scan cleaning: faint content survives
@@ -196,7 +196,7 @@ def test_gentle_cleaning_whitens_paper_but_keeps_pencil_stamp_signature_and_dots
 
 def test_grey_and_black_white_warn_about_colour(web):
     r = web.ev(f"({CLEAN_FIXTURE})({{bw:true}}, 'gentle')")
-    assert r["rep"]["mono"] and any("colorido" in w for w in r["rep"]["warnings"])
+    assert r["rep"]["mono"] and any("coloured content" in w for w in r["rep"]["warnings"])
     assert r["pencil"] < 200, r                      # Sauvola keeps faint pencil in gentle mode
 
 
@@ -206,7 +206,7 @@ def test_deskew_rotates_page_content_and_ocr_text_together(web):
       p.pushOperators(PDFLib.pushGraphicsState(), PDFLib.setTextRenderingMode(PDFLib.TextRenderingMode.Invisible));
       p.drawText('Camada OCR alinhada com a imagem',{x:60,y:700,size:12,font:f,rotate:PDFLib.degrees(-2)}); p.pushOperators(PDFLib.popGraphicsState());""")
     st, out = engine(web, "optimise", path, {"preset": "standard", "clean": {"ops": {"deskew": True}, "strength": "gentle"}}); st = st["stats"]
-    assert any("endireitada" in o for o in st["ops"]), st
+    assert any("straightened" in o for o in st["ops"]), st
     assert "Camada OCR alinhada" in pdf_text(out)
     # render the result and measure the remaining skew
     left = web.ev("""async (b) => { const u=Uint8Array.from(atob(b), c=>c.charCodeAt(0)); const doc=await __dudu.pdfjs.getDocument({data:u}).promise; const pg=await doc.getPage(1);
@@ -248,11 +248,11 @@ def test_inspector_privacy_history_and_forensics(web, tmp_path):
     assert R["file"]["revisions"] == 2 and R["file"]["redefined"] >= 1
     assert R["file"]["older"][0]["info"]["Title"] == "Rascunho confidencial antigo"     # what the previous version said
     cats = {p["cat"] for p in R["privacy"]}
-    assert {"autor", "organização", "software", "oculto", "comentários", "anexos", "revisões", "ligações", "scripts"} <= cats, cats
+    assert {"author", "organisation", "software", "hidden", "comments", "attachments", "revisions", "links", "scripts"} <= cats, cats
     assert R["xmp"]["creator"] == ["Joana Secreta"] and R["xmp"]["documentID"] == "uuid:1234"
-    assert any("Título difere" in f["text"] for f in R["forensic"])         # Info says "Versão final", XMP the old title
-    assert any("gravações incrementais" in f["text"] for f in R["forensic"])
-    assert "não provam" in R["forensicNote"]
+    assert any("Title differs" in f["text"] for f in R["forensic"])         # Info says "Versão final", XMP the old title
+    assert any("incremental saves" in f["text"] for f in R["forensic"])
+    assert "do not prove" in R["forensicNote"]
     assert R["scripts"]["openAction"] == "JavaScript" and R["attachments"][0]["name"] == "anexo.txt"
 
 
@@ -283,9 +283,9 @@ def test_privacy_ui_flow_saves_clean_copy(web, tmp_path):
     assert web.pg.locator("#inBody li.lv-warn").first.is_visible()              # forensic warnings are shown on the summary
     web.pg.click("[data-tab=priv]")
     web.pg.click("[data-act=priv]"); web.pg.wait_for_function("window.__dudu.IS.priv", timeout=30000)
-    assert "Verificado no ficheiro novo" in web.pg.text_content("#inBody")
+    assert "Checked in the new file" in web.pg.text_content("#inBody")
     web.pg.click("[data-act=savepriv]"); name, data = web.saved(1)
-    assert name == "privado-limpo.pdf" and pypdf.PdfReader(io.BytesIO(data)).metadata in (None, {}) or not pypdf.PdfReader(io.BytesIO(data)).metadata.get("/Author")
+    assert name == "privado-clean.pdf" and pypdf.PdfReader(io.BytesIO(data)).metadata in (None, {}) or not pypdf.PdfReader(io.BytesIO(data)).metadata.get("/Author")
 
 
 def test_metadata_edit_keeps_info_and_xmp_consistent(web, tmp_path):
@@ -313,11 +313,11 @@ def test_report_markdown_warns_and_contains_sections(web):
     path = scan_pdf(web, "rel.pdf", ppi=450, extra="d.setAuthor('Pessoa X');")
     open_inspector(web, path)
     web.pg.click("[data-act=md]"); web.pg.wait_for_selector("#mAsk.show")
-    assert "confidencial" in web.pg.text_content("#aBody")
-    web.pg.locator(".choice", has_text="Exportar na mesma").click(); name, data = web.saved(1)
+    assert "confidential" in web.pg.text_content("#aBody")
+    web.pg.locator(".choice", has_text="Export anyway").click(); name, data = web.saved(1)
     md = data.decode()
-    assert name == "rel-relatorio.md"
-    for h in ["## Resumo", "## Metadados", "### Imagens e resolução efetiva", "## Privacidade", "## Histórico e indícios", "| 450 |"]: assert h in md, h
+    assert name == "rel-report.md"
+    for h in ["## Summary", "## Metadata", "### Images and effective resolution", "## Privacy", "## History and clues", "| 450 |"]: assert h in md, h
 
 
 # ---------------------------------------------------------------- 11/12. signatures and passwords
@@ -333,10 +333,10 @@ def test_signature_detected_not_validated_and_edits_warned(web):
     path = signed_pdf(web)
     R = inspect(web, path)
     s = R["forms"]["signatures"][0]
-    assert s["signed"] and s["name"] == "Ana Assinante" and s["coverage"] == "malformado"      # the synthetic ByteRange does not frame a Contents string
-    assert any("Não foi validada" in f["text"] for f in R["forensic"]) and any("ByteRange inválido" in f["text"] for f in R["forensic"])
+    assert s["signed"] and s["name"] == "Ana Assinante" and s["coverage"] == "malformed"      # the synthetic ByteRange does not frame a Contents string
+    assert any("not validated" in f["text"] for f in R["forensic"]) and any("invalid ByteRange" in f["text"] for f in R["forensic"])
     open_inspector(web, path); web.pg.click("[data-tab=meta]"); web.pg.fill("#mTitle", "Mudar"); web.pg.click("[data-act=meta]")
-    web.pg.wait_for_selector("#mAsk.show"); assert "assinatura digital" in web.pg.text_content("#aBody")
+    web.pg.wait_for_selector("#mAsk.show"); assert "digital signature" in web.pg.text_content("#aBody")
     web.pg.click("#aCancel"); assert web.ev("__dudu.S.meta") is None
 
 
@@ -345,11 +345,11 @@ def test_password_protected_pdf_shows_properties_only(web, files, tmp_path):
     w = pypdf.PdfWriter(clone_from=str(src)); w.encrypt(user_password="abc", owner_password="dono", algorithm="RC4-128")
     path = tmp_path / "protegido.pdf"; w.write(str(path))
     web.pg.set_input_files("#fOpen", str(path)); web.pg.wait_for_selector("#mAsk.show")
-    assert web.pg.text_content("#aTitle") == "PDF protegido por palavra-passe"
-    web.pg.locator(".choice", has_text="Ver propriedades").click(); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
+    assert web.pg.text_content("#aTitle") == "Password-protected PDF"
+    web.pg.locator(".choice", has_text="View properties").click(); web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
     R = web.ev("__dudu.IS.R")
     assert R["encrypted"]["filter"] == "Standard" and R["encrypted"]["bits"] == 128
-    web.pg.click("[data-tab=opt]"); assert "cifrado" in web.pg.text_content("#inBody")
+    web.pg.click("[data-tab=opt]"); assert "encrypted" in web.pg.text_content("#inBody")
     assert web.pg.locator("#inFoot button").count() == 0
 
 
@@ -358,9 +358,9 @@ def test_permissions_only_pdf_reports_restrictions_and_refuses_rewrite(web, tmp_
     w = pypdf.PdfWriter(clone_from=str(src)); w.encrypt(user_password="", owner_password="dono", permissions_flag=0b1111_1111_1111_1111_1111_0000_1100_0000 & ~(1 << 2), algorithm="RC4-128")
     path = tmp_path / "restrito.pdf"; w.write(str(path))
     R = inspect(web, path)
-    assert R["encrypted"] and "imprimir" in R["encrypted"]["denied"]
+    assert R["encrypted"] and "print" in R["encrypted"]["denied"]
     r = web.ev("""async (b) => { try { await PDFTools.optimise(Uint8Array.from(atob(b), c=>c.charCodeAt(0)), {}); return 'ok'; } catch(e){ return e.user; } }""", b64(path))
-    assert "cifrado" in r
+    assert "encrypted" in r
 
 
 # ---------------------------------------------------------------- 8, 13, 14, 15. rotation/crop, 100+ pages, mixed, redaction
@@ -385,7 +385,7 @@ def test_mixed_scanned_and_digital_pages(web):
     path = mk(web, "misto.pdf", """d.addPage([595,842]).drawText('Página digital com texto vetorial bem legível',{x:50,y:700,size:12,font:f});
       const jb=await jpegCanvas(1240,1754,(x,w,h)=>textScan(x,w,h)); const img=await d.embedJpg(jb); d.addPage([595,842]).drawImage(img,{x:0,y:0,width:595,height:842});""")
     R = inspect(web, path)
-    assert [p["kind"] for p in R["pages"]] == ["digital", "digitalizada"]
+    assert [p["kind"] for p in R["pages"]] == ["digital", "scanned"]
     assert R["summary"]["digital"] == 1 and R["summary"]["scans"] == 1
 
 
@@ -393,7 +393,7 @@ def test_covered_text_cannot_come_back_through_optimisation(web):
     path = mk(web, "segredo.pdf", """const p=d.addPage([595,842]); p.drawText('NIF: SEGREDO_987654',{x:56,y:700,size:14,font:f}); p.drawText('Resto visível',{x:56,y:600,size:14,font:f});""")
     web.open(path); b = web.page_box(); h = b["height"]
     web.cover(0, 20, h * (1 - 712 / 842), b["width"] - 20, h * (1 - 690 / 842))
-    web.menu("Inspetor e otimização"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Documento atual").click()
+    web.menu("Inspetor e otimização"); web.pg.wait_for_selector("#mAsk.show"); web.pg.locator(".choice", has_text="Current document").click()
     web.pg.wait_for_function("window.__dudu.IS.R", timeout=20000)
     assert not web.ev("JSON.stringify(__dudu.IS.R)").count("SEGREDO")                     # the session itself is the redacted copy
     web.pg.click("[data-tab=opt]"); web.pg.click("[data-act=opt]"); web.pg.wait_for_function("window.__dudu.IS.opt", timeout=60000)
@@ -418,4 +418,4 @@ def test_android_save_of_optimised_copy_uses_bridge(android):
     path = scan_pdf(android, "and.pdf", ppi=500)
     open_inspector(android, path); android.pg.click("[data-tab=opt]"); android.pg.click("[data-act=opt]")
     android.pg.wait_for_function("window.__dudu.IS.opt", timeout=60000); android.pg.click("[data-act=saveopt]")
-    android.pg.wait_for_function("__calls.some(c=>c[0]==='save' && c[2]==='and-otimizado.pdf')")
+    android.pg.wait_for_function("__calls.some(c=>c[0]==='save' && c[2]==='and-optimised.pdf')")

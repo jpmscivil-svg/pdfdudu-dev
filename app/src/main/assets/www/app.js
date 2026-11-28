@@ -7,13 +7,13 @@ const {PDFDocument, StandardFonts, rgb, degrees, BlendMode, LineCapStyle,
 const $ = id => document.getElementById(id);
 const INK = ['#15171a','#e5322d','#1f5fd1','#0e8a4f'], HL = ['#ffd400','#7cf08a','#ff8fd1','#7fd3ff'];
 const MAX_BYTES = 100 * 1024 * 1024, MAX_TOTAL = 150 * 1024 * 1024, MAX_PX = 4e6, REDACT_DPI = 200, REDACT_PX = 12e6, ZMIN = .5, ZMAX = 4;
-const S = {srcs:[], pages:[], name:'exemplo.pdf', tool:'view', ink:INK[0], hl:HL[0], pw:2, fs:14, zoom:1,
+const S = {srcs:[], pages:[], name:'example.pdf', tool:'view', ink:INK[0], hl:HL[0], pw:2, fs:14, zoom:1,
   hist:[], sel:null, gedit:false, ocr:new Map(), meta:null, rev:0, savedRev:0, sample:true, form:new Map(), imgs:new Map(), gsel:new Set(), gmode:false};
 const V = []; let gen = 0, helv = null, dl = null, live = null, drag = null, textAt = null, imgAt = null, pid = null, epoch = 0, pgN = 0;
 const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
 const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
 let tt; const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('show'),2600); };
-const busy = (on, msg='A trabalhar…') => { $('busy').textContent=msg; $('busy').classList.toggle('show', on); };
+const busy = (on, msg='Working…') => { $('busy').textContent=msg; $('busy').classList.toggle('show', on); };
 const info = (t,b) => { $('iTitle').textContent=t; $('iBody').textContent=b; $('mInfo').classList.add('show'); };
 $('iOk').onclick = () => $('mInfo').classList.remove('show');
 // One dialog at a time: opening a new one answers the previous one with "cancel"
@@ -34,7 +34,7 @@ const dirty = () => !S.sample && S.rev !== S.savedRev;
 window.__isDirty = () => dirty();
 async function okToReplace(){
   if (!dirty()) return true;
-  return (await ask('Alterações por guardar', 'Se abrires outro PDF, perdes as alterações a este.', [['Descartar alterações','',false]])) === 0;
+  return (await ask('Unsaved changes', 'If you open another PDF, you lose the changes to this one.', [['Discard changes','',false]])) === 0;
 }
 const b64of = u8 => { let s=''; for (let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); };
 const unb64 = b64 => { const bin=atob(b64), u=new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; };
@@ -44,8 +44,8 @@ const unb64 = b64 => { const bin=atob(b64), u=new Uint8Array(bin.length); for (l
 // mark a different document as saved. Files opened from other apps meanwhile wait in a queue.
 let op=null, opSeq=0; const later=[];
 async function exclusive(kind, fn){
-  if (op){ toast('Espera: ainda estou a '+op.label); return; }
-  const cur={id:++opSeq, kind, epoch, label:{save:'guardar', md:'exportar', share:'partilhar', print:'imprimir', open:'abrir', scan:'digitalizar', ocr:'reconhecer texto', close:'fechar'}[kind]||'trabalhar'};
+  if (op){ toast('Wait: still '+op.label); return; }
+  const cur={id:++opSeq, kind, epoch, label:{save:'saving', md:'exporting', share:'sharing', print:'printing', open:'opening', scan:'scanning', ocr:'recognising text', close:'closing'}[kind]||'working'};
   op=cur; document.body.classList.add('locked');
   try { return await fn(cur); }
   finally { if (op===cur) op=null; document.body.classList.remove('locked'); busy(false); const next=later.shift(); if (next) setTimeout(next, 50); }
@@ -111,12 +111,12 @@ if (AB?.share) $('bShare').hidden = false;
 let readyRes; const ready = new Promise(r => readyRes = r);
 async function openBytes(bytes, name){
   if (!(await okToReplace())) return;
-  busy(true); try { await addPdf(bytes, name||'documento.pdf', true); } catch(e){ console.error(e); if (e?.name==='PasswordException'){ busy(false); return lockedPdf(bytes, name||'documento.pdf'); } info('Não consegui abrir', openErr(e)); }
+  busy(true); try { await addPdf(bytes, name||'document.pdf', true); } catch(e){ console.error(e); if (e?.name==='PasswordException'){ busy(false); return lockedPdf(bytes, name||'document.pdf'); } info('Could not open', openErr(e)); }
 }
 // Files from other apps arrive as a private one-time URL (no big strings through the bridge)
 window.__openFromUrl = async (url, name) => { await ready; runOrQueue(()=>exclusive('open', async () => {
   try { const r=await fetch(url); if (!r.ok) throw new Error('fetch'); await openBytes(new Uint8Array(await r.arrayBuffer()), name); }
-  catch(e){ console.error(e); info('Não consegui abrir', 'O ficheiro já não está disponível. Tenta abri-lo outra vez.'); }
+  catch(e){ console.error(e); info('Could not open', 'The file is no longer available. Try opening it again.'); }
 })); };
 window.__openFromApp = async (b64, name) => { await ready; runOrQueue(()=>exclusive('open', () => openBytes(unb64(b64), name))); };
 
@@ -136,9 +136,9 @@ const newPage = (src, idx) => ({id:'p'+(++pgN), src, idx, rot:0, ann:[]});
 function getPage(p){ const k=pkey(p); if(!pageCache.has(k)) pageCache.set(k, S.srcs[p.src].doc.getPage(p.idx+1)); return pageCache.get(k); }
 function isPdf(b){ const n=Math.min(b.length,1024); for (let i=0;i<n-4;i++) if (b[i]===37&&b[i+1]===80&&b[i+2]===68&&b[i+3]===70&&b[i+4]===45) return true; return false; }
 function openErr(e){
-  if (e?.name==='PasswordException') return 'Este PDF está protegido por palavra-passe.';
-  if (e?.message==='big') return 'Demasiado grande: máximo 100 MB por ficheiro e 150 MB no total aberto.';
-  return 'O ficheiro não parece ser um PDF válido.';
+  if (e?.name==='PasswordException') return 'This PDF is password-protected.';
+  if (e?.message==='big') return 'Too large: at most 100 MB per file and 150 MB open in total.';
+  return 'The file does not look like a valid PDF.';
 }
 function clearTransient(){ S.sel=null; live=null; drag=null; pid=null; textAt=null; imgAt=null; editing=null; cancelGridDrag?.(); }
 let srcN=0, booting=true;
@@ -183,14 +183,14 @@ async function addPdf(bytes, name, replace){ const doc=await loadDoc(bytes); try
 const sigCheck = doc => doc.getFieldObjects().then(fo => !!fo && Object.values(fo).flat().some(f=>f.type==='signature')).catch(()=>false);
 async function warnSigned(doc){
   try { const fo=await doc.getFieldObjects(); if (fo && Object.values(fo).flat().some(f=>f.type==='signature'))
-    info('PDF com assinatura digital', 'Podes ver e anotar, mas guardar alterações cria uma cópia em que a assinatura digital original deixa de ser válida.'); } catch {}
+    info('Digitally signed PDF', 'You can view and annotate it, but saving changes creates a copy in which the original digital signature is no longer valid.'); } catch {}
 }
 function openFiles(files, replace){
   files=[...files]; if (!files.length) return;
   return exclusive('open', async () => {
     if (S.sample) replace = true;
     const sum=files.reduce((n,f)=>n+f.size,0);   // check sizes before reading anything
-    if (files.some(f=>f.size>MAX_BYTES) || (replace?0:totalBytes())+sum > MAX_TOTAL) return info('Não consegui abrir', openErr(new Error('big')));
+    if (files.some(f=>f.size>MAX_BYTES) || (replace?0:totalBytes())+sum > MAX_TOTAL) return info('Could not open', openErr(new Error('big')));
     if (replace && !(await okToReplace())) return;
     busy(true); const items=[];
     try {
@@ -198,8 +198,8 @@ function openFiles(files, replace){
         try { doc=await loadDoc(bytes); } catch(e){ if (e?.name==='PasswordException' && files.length===1){ busy(false); return lockedPdf(bytes, f.name, f.lastModified); } throw e; }
         items.push({bytes, doc, name:f.name, fileDate:f.lastModified}); }
       await commitDocs(items, replace);
-      toast(replace ? 'PDF aberto' : `${files.length>1?files.length+' PDFs adicionados':'Páginas adicionadas'} no fim`);
-    } catch(e){ console.error(e); items.forEach(it=>it.doc?.destroy().catch(()=>{})); info('Não consegui abrir', openErr(e)+(files.length>1?' Nenhum dos ficheiros foi acrescentado.':'')); }
+      toast(replace ? 'PDF opened' : `${files.length>1?files.length+' PDFs added':'Pages added'} at the end`);
+    } catch(e){ console.error(e); items.forEach(it=>it.doc?.destroy().catch(()=>{})); info('Could not open', openErr(e)+(files.length>1?' None of the files was added.':'')); }
   });
 }
 
@@ -267,7 +267,7 @@ function resolveV(i, g, measure){
   const v=V[i]; if (!v?.est) return Promise.resolve(); if (measure) measureFn=measure;
   return v.res ||= (async () => {
     let m; try { m=await measureFn(S.pages[i]); } catch(e){ console.warn('measure', i, e);
-      if (++v.fails < 3) v.res=null; else if (!v.broken){ v.broken=true; toast(`Não consigo ler a página ${i+1}.`); }   // at most 3 tries (R-10)
+      if (++v.fails < 3) v.res=null; else if (!v.broken){ v.broken=true; toast(`Cannot read page ${i+1}.`); }   // at most 3 tries (R-10)
       return; }
     if (g!==gen || V[i]!==v) return;
     const main=$('main'), dh=m.vp.height-v.vp.height, above = v.el.offsetTop + v.el.offsetHeight <= main.scrollTop;
@@ -308,7 +308,7 @@ function count(){ if (cq) return; cq=true; requestAnimationFrame(()=>{ cq=false;
 $('main').addEventListener('scroll', count, {passive:true});
 
 // ---------- go to page ----------
-$('count').onclick = () => { if (!S.pages.length) return; const n=$('gNum'); n.max=S.pages.length; n.value=''; n.placeholder=`1 a ${S.pages.length}`; $('mGo').classList.add('show'); setTimeout(()=>n.focus(),50); };
+$('count').onclick = () => { if (!S.pages.length) return; const n=$('gNum'); n.max=S.pages.length; n.value=''; n.placeholder=`1 to ${S.pages.length}`; $('mGo').classList.add('show'); setTimeout(()=>n.focus(),50); };
 $('gCancel').onclick = () => $('mGo').classList.remove('show');
 $('gForm').onsubmit = async e => { e.preventDefault(); const k=clamp(Math.round(+$('gNum').value||1),1,S.pages.length)-1; $('mGo').classList.remove('show'); show('doc');
   const g=gen; await resolveV(k, g); if (g===gen) V[k]?.el.scrollIntoView({block:'start'}); };
@@ -390,7 +390,7 @@ function bindOv(i){
   const pos = e => { const b=ov.getBoundingClientRect(), v=V[i]; return [(e.clientX-b.left)*v.vp.width/b.width, (e.clientY-b.top)*v.vp.height/b.height]; };
   ov.addEventListener('pointerdown', e => {
     const v=V[i], t=S.tool; if (t==='view' || !e.isPrimary || pid!==null || zp) return;
-    if (v.est){ if (t!=='view') toast('A preparar a página… toca outra vez daqui a um instante.'); resolveV(i, gen); return; }
+    if (v.est){ if (t!=='view') toast('Preparing the page… tap again in a moment.'); resolveV(i, gen); return; }
     const [x,y]=pos(e); pid=e.pointerId; ov.setPointerCapture(e.pointerId); e.preventDefault();
     if (t==='pen'){ live={i, a:{t:'pen', pts:[toPdf(v,x,y)], w:S.pw, c:S.ink}}; }
     else if (t==='hl'||t==='wo'){ live={i, box:[x,y,x,y]}; }
@@ -426,16 +426,16 @@ function bindOv(i){
 
 // ---------- text dialog ----------
 let editing=null;
-function openText(val='', size=S.fs, title='Adicionar texto'){ $('tTitle').textContent=title; $('tVal').value=val; $('tSize').value=String(size); $('tWarn').classList.remove('show'); $('mText').classList.add('show'); setTimeout(()=>$('tVal').focus(),50); }
-function editText(i,k){ const a=S.pages[i].ann[k]; editing={i,k}; textAt=null; openText(a.txt, a.s, 'Editar texto'); }
+function openText(val='', size=S.fs, title='Add text'){ $('tTitle').textContent=title; $('tVal').value=val; $('tSize').value=String(size); $('tWarn').classList.remove('show'); $('mText').classList.add('show'); setTimeout(()=>$('tVal').focus(),50); }
+function editText(i,k){ const a=S.pages[i].ann[k]; editing={i,k}; textAt=null; openText(a.txt, a.s, 'Edit text'); }
 function closeText(){ $('mText').classList.remove('show'); editing=null; textAt=null; }
 $('tCancel').onclick = closeText;
 $('tForm').onsubmit = e => {
   e.preventDefault();
   const raw=$('tVal').value.replace(/\r\n?/g,'\n').replace(/\s+$/,'');
-  if (raw.length>10000){ $('tWarn').textContent='Texto demasiado longo (máximo 10 000 caracteres).'; $('tWarn').classList.add('show'); return; }
+  if (raw.length>10000){ $('tWarn').textContent='Text too long (at most 10,000 characters).'; $('tWarn').classList.add('show'); return; }
   const [txt,bad]=safeSplit(raw);
-  if (bad.length){ $('tWarn').textContent='Estes caracteres não são suportados, retira-os: '+bad.join(' '); $('tWarn').classList.add('show'); return; }
+  if (bad.length){ $('tWarn').textContent='These characters are not supported, remove them: '+bad.join(' '); $('tWarn').classList.add('show'); return; }
   const s=+$('tSize').value; S.fs=s;
   if (editing){ const {i,k}=editing; snap(); if (!txt) S.pages[i].ann.splice(k,1); else Object.assign(S.pages[i].ann[k], {txt, s}); S.sel=null; drawOv(i); opts(); }
   else if (textAt && txt){ const {i,x,y}=textAt, v=V[i]; if (v){ const [px,py]=toPdf(v, x, y + .8*s*v.vp.scale); snap(); S.pages[i].ann.push({t:'tx', x:px, y:py, s, c:S.ink, txt, r:v.R}); drawOv(i); } }
@@ -473,7 +473,7 @@ $('fImg').onchange = async e => {
     const [px,py]=toPdf(v,x,y); snap();
     S.pages[at.i].ann.push({t:'img', id, x:px, y:py, w:dw/v.vp.scale, h:dh/v.vp.scale, r:v.R});
     setTool('move'); S.sel={i:at.i, k:S.pages[at.i].ann.length-1}; drawOv(at.i); opts();
-  } catch(err){ console.error(err); info('Não consegui usar a imagem', 'Experimenta uma foto JPG ou PNG.'); }
+  } catch(err){ console.error(err); info('Could not use the image', 'Try a JPG or PNG photo.'); }
   finally { busy(false); }
 };
 function resizeSel(f){
@@ -493,21 +493,21 @@ document.querySelectorAll('#tools button[data-t]').forEach(b=>b.onclick=()=>setT
 const btn = (label, cls, fn) => { const b=document.createElement('button'); b.className='chipb'+(cls?' '+cls:''); b.textContent=label; b.onclick=fn; return b; };
 function opts(){
   const o=$('opts'), t=S.tool; o.textContent=''; let show=true;
-  const sw = (list,key) => list.forEach(c=>{ const b=document.createElement('button'); b.className='sw'+(S[key]===c?' on':''); b.style.background=c; b.setAttribute('aria-label','Cor '+c); b.onclick=()=>{ S[key]=c; opts(); }; o.append(b); });
+  const sw = (list,key) => list.forEach(c=>{ const b=document.createElement('button'); b.className='sw'+(S[key]===c?' on':''); b.style.background=c; b.setAttribute('aria-label','Colour '+c); b.onclick=()=>{ S[key]=c; opts(); }; o.append(b); });
   const lab = s => { const l=document.createElement('span'); l.className='lbl'; l.textContent=s; o.append(l); };
-  if (t==='pen'){ sw(INK,'ink'); lab('Espessura'); const sel=document.createElement('select'); [['1','Fina'],['2','Média'],['4','Grossa']].forEach(([v,n])=>sel.add(new Option(n,v,false,+v===S.pw))); sel.onchange=()=>S.pw=+sel.value; o.append(sel); }
-  else if (t==='text'){ sw(INK,'ink'); lab('Toca na página para escrever'); }
-  else if (t==='hl'){ sw(HL,'hl'); lab('Arrasta sobre o texto'); }
-  else if (t==='wo'){ lab('Arrasta sobre o que queres esconder. Ao guardar, podes apagá-lo de vez.'); }
-  else if (t==='img'){ lab('Toca na página onde queres a imagem ou foto'); }
+  if (t==='pen'){ sw(INK,'ink'); lab('Thickness'); const sel=document.createElement('select'); [['1','Thin'],['2','Medium'],['4','Thick']].forEach(([v,n])=>sel.add(new Option(n,v,false,+v===S.pw))); sel.onchange=()=>S.pw=+sel.value; o.append(sel); }
+  else if (t==='text'){ sw(INK,'ink'); lab('Tap the page to write'); }
+  else if (t==='hl'){ sw(HL,'hl'); lab('Drag over the text'); }
+  else if (t==='wo'){ lab('Drag over what you want to hide. When saving, you can remove it for good.'); }
+  else if (t==='img'){ lab('Tap the page where you want the image or photo'); }
   else if (t==='move'){
     const a = S.sel && S.pages[S.sel.i]?.ann[S.sel.k];
     if (a){
-      if (a.t==='tx') o.append(btn('Editar','',()=>editText(S.sel.i,S.sel.k)));
+      if (a.t==='tx') o.append(btn('Edit','',()=>editText(S.sel.i,S.sel.k)));
       if (a.t==='tx'||a.t==='img'){ o.append(btn('−','',()=>resizeSel(.8))); o.append(btn('+','',()=>resizeSel(1.25))); }
-      o.append(btn('Eliminar','red',()=>{ const {i,k}=S.sel; snap(); S.pages[i].ann.splice(k,1); S.sel=null; drawOv(i); opts(); }));
-      lab('Arrasta para mover');
-    } else lab('Toca numa anotação para a selecionar');
+      o.append(btn('Delete','red',()=>{ const {i,k}=S.sel; snap(); S.pages[i].ann.splice(k,1); S.sel=null; drawOv(i); opts(); }));
+      lab('Drag to move');
+    } else lab('Tap an annotation to select it');
   } else show=false;
   o.classList.toggle('show', show);
 }
@@ -546,7 +546,7 @@ function formLayer(i, widgets){
       el=document.createElement(a.multiLine?'textarea':'input'); el.value = val==null ? '' : String(val);
       if (a.maxLen) el.maxLength=a.maxLen;
       let typed=false; el.onfocus=()=>{ typed=false; };   // one undo step per editing session of a field
-      el.oninput=()=>{ if (!typed){ snap(); typed=true; } const [,bad]=safeSplit(el.value); el.classList.toggle('bad', bad.length>0); el.title = bad.length ? 'Caracteres não suportados: '+bad.join(' ') : ''; setField(p,a,el.value); };
+      el.oninput=()=>{ if (!typed){ snap(); typed=true; } const [,bad]=safeSplit(el.value); el.classList.toggle('bad', bad.length>0); el.title = bad.length ? 'Unsupported characters: '+bad.join(' ') : ''; setField(p,a,el.value); };
       el.style.fontSize=clamp((a.multiLine ? 12*v.vp.scale : H*.62), 8, 40)+'px';
     } else if (a.fieldType==='Btn' && (a.checkBox||a.radioButton)){
       el=document.createElement('input'); el.type=a.checkBox?'checkbox':'radio';
@@ -586,7 +586,7 @@ function applyForm(lib, si, flatten){
       else failed.push(name);
     } catch(e){ if (e.message==='formchars') throw e; console.warn('field', name, e); failed.push(name); }
   }
-  if (flatten && form.getFields().length){ try { form.flatten(); } catch(e){ console.warn('flatten', e); failed.push('(achatar o formulário)'); } }
+  if (flatten && form.getFields().length){ try { form.flatten(); } catch(e){ console.warn('flatten', e); failed.push('(flattening the form)'); } }
   if (failed.length) throw Object.assign(new Error('formerr'), {fields:failed});
 }
 
@@ -631,7 +631,7 @@ async function runSearch(q){
     if (++done%10===0) $('sres').textContent=`${done}/${S.pages.length}…`;
   }
   relist();
-  $('sres').textContent = SR.list.length ? `0/${SR.list.length}` : (any ? '0 resultados' : 'Sem texto (digitalizado?)');
+  $('sres').textContent = SR.list.length ? `0/${SR.list.length}` : (any ? '0 results' : 'No text (scanned?)');
   V.forEach((v,i)=>drawOv(i));
   if (SR.list.length) gotoHit(0);
 }
@@ -639,7 +639,7 @@ function relist(){
   if (!SR.hits.size) return; const was=SR.list[SR.cur];
   SR.list=[]; S.pages.forEach((p,i)=>(SR.hits.get(pkey(p))||[]).forEach((r,j)=>SR.list.push({i,j,k:pkey(p)})));
   SR.cur = was ? SR.list.findIndex(h=>h.k===was.k && h.j===was.j) : -1;
-  $('sres').textContent = SR.list.length ? `${SR.cur+1}/${SR.list.length}` : '0 resultados';
+  $('sres').textContent = SR.list.length ? `${SR.cur+1}/${SR.list.length}` : '0 results';
 }
 function gotoHit(n){
   if (!SR.list.length) return; SR.cur=(n+SR.list.length)%SR.list.length; const {i,j}=SR.list[SR.cur];
@@ -676,15 +676,15 @@ function cancelGridDrag(){   // puts the tiles back exactly as they were; S.page
 }
 function gbar(){
   const g=$('gbar'); g.textContent='';
-  if (S.gedit){ g.append(btn('Concluído','save',()=>setEdit(false))); lab(g,'Arrasta pelo ≡ ou mantém o dedo · × apaga'); return; }
-  if (!S.gmode){ g.append(btn('Selecionar','',()=>{ S.gmode=true; S.gsel=new Set(); document.body.classList.add('gsel'); gbar(); markSel(); })); lab(g,'Mantém o dedo numa página para a arrastar ou apagar'); return; }
+  if (S.gedit){ g.append(btn('Done','save',()=>setEdit(false))); lab(g,'Drag by ≡ or press and hold · × deletes'); return; }
+  if (!S.gmode){ g.append(btn('Select','',()=>{ S.gmode=true; S.gsel=new Set(); document.body.classList.add('gsel'); gbar(); markSel(); })); lab(g,'Press and hold a page to move or delete it'); return; }
   const n=S.gsel.size;
   g.append(btn('✕','',()=>{ S.gmode=false; S.gsel=new Set(); document.body.classList.remove('gsel'); gbar(); markSel(); }));
   lab(g,`${n} sel.`);
-  g.append(btn(n===S.pages.length?'Nenhuma':'Todas','',()=>{ S.gsel = n===S.pages.length ? new Set() : new Set(S.pages.map(p=>p.id)); gbar(); markSel(); }));
-  const acts=[btn('Extrair','',()=>extractSel('save'))];
-  if (AB?.print) acts.push(btn('Imprimir','',()=>extractSel('print')));
-  acts.push(btn('Rodar','',()=>bulk('o')), btn('Eliminar','red',()=>bulk('d')));
+  g.append(btn(n===S.pages.length?'None':'All','',()=>{ S.gsel = n===S.pages.length ? new Set() : new Set(S.pages.map(p=>p.id)); gbar(); markSel(); }));
+  const acts=[btn('Extract','',()=>extractSel('save'))];
+  if (AB?.print) acts.push(btn('Print','',()=>extractSel('print')));
+  acts.push(btn('Rotate','',()=>bulk('o')), btn('Delete','red',()=>bulk('d')));
   acts.forEach(b=>{ b.disabled=!n; g.append(b); });
 }
 function setEdit(on){
@@ -695,14 +695,14 @@ function setEdit(on){
 }
 function markSel(){ document.querySelectorAll('.th').forEach(c=>{ const on=S.gsel.has(c.dataset.id); c.classList.toggle('sel', on); c.querySelector('.pic').setAttribute('aria-pressed', S.gmode ? String(on) : 'false'); }); }
 // after a drag or delete the tiles keep their pictures; only the numbers change
-function reindex(){ [...$('grid').querySelectorAll('.th')].forEach((c,k)=>{ c.querySelector('b').textContent=k+1; c.querySelector('.pic').setAttribute('aria-label','Página '+(k+1));
-  c.querySelector('.x').setAttribute('aria-label','Eliminar página '+(k+1)); c.querySelector('[data-a=o]').setAttribute('aria-label','Rodar página '+(k+1)); }); }
+function reindex(){ [...$('grid').querySelectorAll('.th')].forEach((c,k)=>{ c.querySelector('b').textContent=k+1; c.querySelector('.pic').setAttribute('aria-label','Page '+(k+1));
+  c.querySelector('.x').setAttribute('aria-label','Delete page '+(k+1)); c.querySelector('[data-a=o]').setAttribute('aria-label','Rotate page '+(k+1)); }); }
 function buildGrid(){
   const g=$('grid'), gg=++gridGen; g.textContent=''; tio?.disconnect(); gbar();
   tio = new IntersectionObserver(es=>es.forEach(e=>{ if(!e.isIntersecting) return; tio.unobserve(e.target); const c=e.target; limit(()=>gg===gridGen ? thumb(c.dataset.id, c.querySelector('canvas')) : Promise.resolve()); }), {root:$('main'), rootMargin:'300px 0px'});
   S.pages.forEach((p,i)=>{
     const card=document.createElement('div'); card.className='th'; card.dataset.id=p.id;
-    card.innerHTML = `<span class="tick"><svg class="i" style="width:18px;height:18px"><use href="#i-check"/></svg></span><span class="grip" aria-hidden="true">≡</span><button class="x"><svg class="i" style="width:18px;height:18px"><use href="#i-x"/></svg></button><div class="pic" role="button" tabindex="0"><canvas></canvas></div><div class="row"><b></b><span class="mv"><button data-a="l" aria-label="Mover para trás"><svg class="i"><use href="#i-left"/></svg></button><button data-a="r" aria-label="Mover para a frente"><svg class="i"><use href="#i-right"/></svg></button></span><button data-a="o"><svg class="i"><use href="#i-rot"/></svg></button></div>`;
+    card.innerHTML = `<span class="tick"><svg class="i" style="width:18px;height:18px"><use href="#i-check"/></svg></span><span class="grip" aria-hidden="true">≡</span><button class="x"><svg class="i" style="width:18px;height:18px"><use href="#i-x"/></svg></button><div class="pic" role="button" tabindex="0"><canvas></canvas></div><div class="row"><b></b><span class="mv"><button data-a="l" aria-label="Move back"><svg class="i"><use href="#i-left"/></svg></button><button data-a="r" aria-label="Move forward"><svg class="i"><use href="#i-right"/></svg></button></span><button data-a="o"><svg class="i"><use href="#i-rot"/></svg></button></div>`;
     card.querySelector('[data-a=o]').onclick=()=>pageOp(card.dataset.id,'o').catch(console.error);
     card.querySelector('[data-a=l]').onclick=()=>moveTile(card,-1);
     card.querySelector('[data-a=r]').onclick=()=>moveTile(card,1);
@@ -722,7 +722,7 @@ async function gridChange(fn){   // one undo step per change; tiles are reordere
   try { fn(); reindex(); await build(undefined, true); searchChanged(); } finally { opBusy=false; }
 }
 function delTile(card){
-  if (S.pages.length===1) return toast('O documento precisa de pelo menos uma página');
+  if (S.pages.length===1) return toast('The document needs at least one page');
   return gridChange(()=>{ const i=idxOf(card.dataset.id); if (i<0) return; S.pages.splice(i,1); S.gsel.delete(card.dataset.id); card.remove(); });
 }
 function moveTile(card, d){
@@ -794,7 +794,7 @@ async function thumb(id,c){
 }
 async function pageOp(id,a){
   const i=typeof id==='number' ? id : idxOf(id); if (opBusy || op || gridDragging() || i<0) return; const P=S.pages;
-  if (a==='d' && P.length===1) return toast('O documento precisa de pelo menos uma página');
+  if (a==='d' && P.length===1) return toast('The document needs at least one page');
   opBusy=true; clearTransient(); snap();
   if (a==='o') P[i].rot=(P[i].rot+90)%360;
   if (a==='d') P.splice(i,1);
@@ -802,7 +802,7 @@ async function pageOp(id,a){
 }
 async function bulk(a){
   if (opBusy || op || !S.gsel.size) return;
-  if (a==='d' && S.gsel.size>=S.pages.length) return toast('Não podes eliminar todas as páginas');
+  if (a==='d' && S.gsel.size>=S.pages.length) return toast('You cannot delete every page');
   opBusy=true; clearTransient(); snap();
   if (a==='o') S.pages.forEach(p=>{ if (S.gsel.has(p.id)) p.rot=(p.rot+90)%360; });
   if (a==='d') S.pages = S.pages.filter(p=>!S.gsel.has(p.id));
@@ -813,7 +813,7 @@ function ranges(idx){ const out=[]; let s=idx[0], p=idx[0]; for (const k of idx.
 async function extractSel(how){
   const P=S.pages.filter(p=>S.gsel.has(p.id)); if (!P.length) return;
   const idx=P.map(p=>S.pages.indexOf(p));
-  await deliver(P, S.name.replace(/\.pdf$/i,'')+`-paginas-${ranges(idx)}.pdf`, how, true);
+  await deliver(P, S.name.replace(/\.pdf$/i,'')+`-pages-${ranges(idx)}.pdf`, how, true);
 }
 
 // ---------- export ----------
@@ -855,7 +855,7 @@ async function exportPdf(P, redact, extra={}){
     // content into the kept pages, so the whole-document contract is back until a proven selective method exists.)
     await preloadForms(P);   // every copy of every field shows its current value in the pixels
     const out=await PDFDocument.create();
-    for (const [k,p] of P.entries()){ busy(true, `A apagar de verdade… página ${k+1} de ${P.length}`); await rasterPage(out,p); }
+    for (const [k,p] of P.entries()){ busy(true, `Removing for good… page ${k+1} of ${P.length}`); await rasterPage(out,p); }
     // a redacted file starts clean: no metadata from the original, only what the user typed in Metadados
     const inf=out.getInfoDict(); for (const [key] of [...inf.entries()]) inf.delete(key);
     PDFTools.applyMeta(out, null, {touch:true, producer:'PDF Dudu'});
@@ -905,16 +905,16 @@ async function verifyAgainst(bytes, expected, ctx){
     const phase={}, mark=k=>{ const t=performance.now(); return ()=>phase[k]=Math.round(performance.now()-t); };   // time per phase, for tuning
     let done=mark('open');
     try { task = pdfjsLib.getDocument({data: bytes.slice(), isEvalSupported:false}); d = await task.promise; }
-    catch(e){ return {problems:[{sev:'block', msg:'o ficheiro gerado não abre ('+(e?.message||e)+')'}]}; }
+    catch(e){ return {problems:[{sev:'block', msg:'the generated file does not open ('+(e?.message||e)+')'}]}; }
     done(); done=mark('structure');
     const n=Math.min(d.numPages, expected.length);
-    if (d.numPages !== expected.length) add('block', `tem ${d.numPages} páginas em vez de ${expected.length}`);
+    if (d.numPages !== expected.length) add('block', `has ${d.numPages} pages instead of ${expected.length}`);
     const pages = new Map(); const out = i => { if (!pages.has(i)) pages.set(i, d.getPage(i+1)); return pages.get(i); };
     for (let i=0;i<n;i++){ const e=expected[i], b=await out(i);
-      if (b.rotate !== e.rot) add('block', `página ${i+1}: rodada ${b.rotate}° em vez de ${e.rot}°`);
-      if (e.view && !sameBox(b.view, e.view)) add('block', `página ${i+1}: área visível [${b.view.map(Math.round)}] em vez de [${e.view.map(Math.round)}]`);
-      if (e.size){ const v=b.getViewport({scale:1}); if (Math.abs(v.width-e.size[0])>1 || Math.abs(v.height-e.size[1])>1) add('block', `página ${i+1}: ${Math.round(v.width)}×${Math.round(v.height)} pt em vez de ${Math.round(e.size[0])}×${Math.round(e.size[1])}`); }
-      if ((b.userUnit||1) !== (e.userUnit||1)) add('block', `página ${i+1}: UserUnit diferente`);
+      if (b.rotate !== e.rot) add('block', `page ${i+1}: rotated ${b.rotate}° instead of ${e.rot}°`);
+      if (e.view && !sameBox(b.view, e.view)) add('block', `page ${i+1}: visible area [${b.view.map(Math.round)}] instead of [${e.view.map(Math.round)}]`);
+      if (e.size){ const v=b.getViewport({scale:1}); if (Math.abs(v.width-e.size[0])>1 || Math.abs(v.height-e.size[1])>1) add('block', `page ${i+1}: ${Math.round(v.width)}×${Math.round(v.height)} pt instead of ${Math.round(e.size[0])}×${Math.round(e.size[1])}`); }
+      if ((b.userUnit||1) !== (e.userUnit||1)) add('block', `page ${i+1}: different UserUnit`);
       if (problems.length>=8) break; }
     done(); done=mark('text');
     // text: every page for strict operations and edited pages; otherwise all up to 120, then a labelled sample of untouched pages
@@ -923,40 +923,40 @@ async function verifyAgainst(bytes, expected, ctx){
     for (let k=0; k<idx.length && problems.length<8; k+=4){   // four pages at a time
       await Promise.all(idx.slice(k,k+4).map(async i => { const e=expected[i]; if (e.text==='skip') return;
         const tb = await textOf(await out(i)); textChecked++;
-        if (e.text==='empty'){ if (tb.length) add('block', `página ${i+1}: devia ser só imagem, mas tem texto`); return; }
+        if (e.text==='empty'){ if (tb.length) add('block', `page ${i+1}: should be image only, but has text`); return; }
         const ta = e.words || await e.wordsP, sev = ctx.strict ? 'block' : 'warn';
-        if (e.text==='equal' && (ta.length!==tb.length || ta.some((w,j)=>w!==tb[j]))) add(sev, `página ${i+1}: o texto não ficou igual ao original`);
-        else if ((e.text==='subseq' || e.text==='ocr') && !isSubseq(ta, tb)) add(sev, `página ${i+1}: falta texto que devia estar lá`);
-        if (e.added?.length && !hasAll(e.added, tb)) add(sev, `página ${i+1}: o texto que escreveste não ficou no ficheiro`); })); }
+        if (e.text==='equal' && (ta.length!==tb.length || ta.some((w,j)=>w!==tb[j]))) add(sev, `page ${i+1}: the text is not the same as the original`);
+        else if ((e.text==='subseq' || e.text==='ocr') && !isSubseq(ta, tb)) add(sev, `page ${i+1}: text that should be there is missing`);
+        if (e.added?.length && !hasAll(e.added, tb)) add(sev, `page ${i+1}: the text you typed is not in the file`); })); }
     done(); done=mark('fields');
     // form values that stay as fields (file edited in place): read back by name
     if (ctx.fields?.length){ let fo={}; try { fo = await d.getFieldObjects() || {}; } catch {}
       for (const f of ctx.fields){ const got = (fo[f.name]||[]).filter(x=>x.type!=='button' || x.value!=null);
         const ok = 'on' in f ? got.some(x=>(x.value && x.value!=='Off')===f.on) : got.some(x=>String(x.value??'')===String(f.value));
-        if (!ok) add(ctx.strict ? 'block' : 'warn', `campo "${f.name}": o valor gravado não é o que escreveste`); } }
+        if (!ok) add(ctx.strict ? 'block' : 'warn', `field "${f.name}": the saved value is not what you typed`); } }
     done(); done=mark('visual');
     const vis = expected.map((e,i)=>e.visual && i<n ? i : -1).filter(i=>i>=0), vidx = ctx.strict || vis.length<=60 ? vis : samplePages(vis.length, 60).map(k=>vis[k]);
     for (let k=0; k<vidx.length && problems.length<8; k+=4){
       await Promise.all(vidx.slice(k,k+4).map(async i => { const e=expected[i].visual;
         const a = await vthumb(e.pg, e.rotation, e.mode, e.paint), b = await vthumb(await out(i), e.outRotation ?? (await out(i)).rotate, pdfjsLib.AnnotationMode.DISABLE);
         visualChecked++; const w = worstTile(a, b);
-        if (w > TILE_MAX) add('block', `página ${i+1}: ficou visivelmente diferente do que devia (diferença ${Math.round(w)})`);
+        if (w > TILE_MAX) add('block', `page ${i+1}: looks visibly different from what it should (difference ${Math.round(w)})`);
         for (const r of e.opaque||[]){ const [x0,y0,x1,y1]=r.map(v=>Math.round(v*b.W/THUMB_W)); let s=0, c=0;
           for (let y=Math.max(0,y0+1); y<Math.min(b.H,y1-1); y++) for (let x=Math.max(0,x0+1); x<Math.min(b.W,x1-1); x++){ const o=(y*b.W+x)*4; s+=b.d[o]+b.d[o+1]+b.d[o+2]; c+=3; }
-          if (c && s/c < 235) add('block', `página ${i+1}: uma zona tapada não ficou totalmente coberta`); } })); }
+          if (c && s/c < 235) add('block', `page ${i+1}: a redacted area is not fully covered`); } })); }
     done(); done=mark('graph');
     // a rebuilt file must have a complete, closed structure: anything else blocks, with no override (R-01)
     if (ctx.rebuilt){ try { graph = (await runTool('graph', bytes, {})).graph;
-        if (graph.orphanPages) add('block', `${graph.orphanPages} página(s) escondida(s) fora da árvore de páginas`);
-        if (graph.unreachable) add('block', `${graph.unreachable} objeto(s) sem uso dentro do ficheiro`);
-        if (graph.dangling) add('block', `${graph.dangling} referência(s) internas para objetos que não existem`); }
-      catch(e){ add('block', 'não consegui verificar a estrutura interna ('+(e?.message||e)+')'); } }
+        if (graph.orphanPages) add('block', `${graph.orphanPages} page(s) hidden outside the page tree`);
+        if (graph.unreachable) add('block', `${graph.unreachable} unused object(s) inside the file`);
+        if (graph.dangling) add('block', `${graph.dangling} internal reference(s) to objects that do not exist`); }
+      catch(e){ add('block', 'could not check the internal structure ('+(e?.message||e)+')'); } }
     done();
     return {problems, textChecked, visualChecked, sampled, graph, phase};
   };
   let r;
   try { r = await Promise.race([run(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 180000))]); }
-  catch(e){ r = {problems:[{sev:'block', msg:'a verificação não terminou ('+(e?.message||e)+')'}]}; }
+  catch(e){ r = {problems:[{sev:'block', msg:'the check did not finish ('+(e?.message||e)+')'}]}; }
   finally { if (d) await d.destroy().catch(()=>{}); else task?.destroy?.(); }
   const res={ok:!r.problems.length, blocked:r.problems.some(p=>p.sev==='block'), problems:r.problems, pages:expected.length, textChecked:r.textChecked||0, visualChecked:r.visualChecked||0, sampled:!!r.sampled, graph:r.graph||null, phase:r.phase||null, ms:Math.round(performance.now()-t0)};
   if (window.__dudu) window.__dudu.lastVerify=res; return res;
@@ -994,9 +994,9 @@ const verifyOut = async (bytes, P, redact, rebuilt) => verifyAgainst(bytes, awai
 async function verifiedOrAsk(r, what){
   if (r.ok) return true; console.warn('verify', r);
   const msg = r.problems.map(p=>p.msg).join('; ');
-  if (r.blocked) { await info('A verificação do ficheiro falhou', `Li ${what} com outro motor e não corresponde ao que devia ser: ${msg}. Nada foi gravado; o original não foi alterado.`); return false; }
-  return (await ask('A verificação encontrou diferenças', `Li ${what} com outro motor: ${msg}.`+(r.sampled ? ' (Documento grande: o texto foi verificado numa amostra de páginas.)' : ''),
-    [['Não guardar','',true],['Guardar mesmo assim','Só se tiveres a certeza: o texto pode não estar igual',false]])) === 1;
+  if (r.blocked) { await info('The file check failed', `I read ${what} with a second engine and it does not match what it should be: ${msg}. Nothing was saved; the original was not changed.`); return false; }
+  return (await ask('The check found differences', `I read ${what} with a second engine: ${msg}.`+(r.sampled ? ' (Large document: the text was checked on a sample of pages.)' : ''),
+    [['Do not save','',true],['Save anyway','Only if you are sure: the text may not be the same',false]])) === 1;
 }
 // Every output gets a revision record: which document state it came from, which operation, its SHA-256 and the check
 const REVS=[]; let revN=0;
@@ -1008,69 +1008,69 @@ async function revision(op, bytes, from, check){
 // Shared by Guardar, Partilhar, Imprimir and Extrair
 function deliver(P, fn, how, partial){ return exclusive(how, async cur => {
   if (how==='save' && !dl){ try { dl = await window.claude?.use?.('downloads') ?? null; } catch { dl = null; } }
-  if (how==='save' && !dl) return info('Guardar não disponível aqui', 'Abre esta página no browser (Chrome) para guardar o PDF.');
+  if (how==='save' && !dl) return info('Saving is not available here', 'Open this page in the browser (Chrome) to save the PDF.');
   let redact=false;
   if (P.some(p=>p.ann.some(a=>a.t==='wo'))){
-    const k=await ask('O que fazer às zonas tapadas?', '', [
-      ['Apagar de verdade','Recomendado para dados pessoais. O PDF é refeito como imagens: o que está por baixo das zonas tapadas deixa de existir no ficheiro, mas o texto deixa de ser pesquisável ou copiável. Só as zonas que tapaste: se o mesmo dado aparece noutro sítio, continua lá.',true],
-      ['Só esconder à vista','Mais leve, mas o texto por baixo (e o texto do OCR) continua no ficheiro e pode ser copiado ou recuperado.',false]]);
+    const k=await ask('What to do with the redacted areas?', '', [
+      ['Remove for good','Recommended for personal data. The PDF is rebuilt as images: whatever is under the redacted areas no longer exists in the file, but the text can no longer be searched or copied. Only the areas you redacted: if the same data appears elsewhere, it stays there.',true],
+      ['Only hide from view','Lighter, but the text underneath (and the OCR text) stays in the file and can be copied or recovered.',false]]);
     if (k<0) return; redact = k===0;
   }
   if (how!=='print' && !isUntouchedP(P) && (await Promise.all(S.srcs.map(x=>x.signedP||false))).some(Boolean)){
-    if ((await ask('PDF com assinatura digital', 'Este ficheiro alterado deixa de ter uma assinatura válida: a assinatura só cobre o documento original.', [['Continuar na mesma','',false]]))!==0) return; }
+    if ((await ask('Digitally signed PDF', 'This changed file no longer has a valid signature: the signature only covers the original document.', [['Continue anyway','',false]]))!==0) return; }
   $('bSave').disabled=true; busy(true);
   const rev=S.rev;
   try {
     let out;
     try { out = await exportPdf(P, redact); }
     catch(e){ console.error(e);
-      if (e?.message==='formerr') return info('Não consegui gravar o formulário', 'Estes campos não aceitaram o valor, por isso não gravei nada: '+e.fields.slice(0,8).join(', ')+'.');
-      if (e?.message==='formchars') return info('Caracteres não suportados num campo', 'Retira estes caracteres dos campos do formulário: '+e.chars.join(' '));
+      if (e?.message==='formerr') return info('Could not save the form', 'These fields did not accept their value, so nothing was saved: '+e.fields.slice(0,8).join(', ')+'.');
+      if (e?.message==='formchars') return info('Unsupported characters in a field', 'Remove these characters from the form fields: '+e.chars.join(' '));
       if (e?.message==='prunefail' || e?.message==='graphfail'){
         // R-01/R-02: the rebuilt file can't be proven clean. Never written as is; an images-only copy is offered.
-        const k=await ask('Não consigo garantir este ficheiro', e.message==='prunefail'
-            ? 'Não consigo provar que as páginas que retiraste não ficam escondidas dentro do novo ficheiro (há conteúdo que não consigo ler).'
-            : 'Este PDF tem referências internas para objetos que não existem; não o reconstruo assim.',
-          [['Guardar como imagens','Cada página vira uma imagem: nada escondido passa, mas o texto deixa de ser pesquisável.',false]]);
+        const k=await ask('I cannot vouch for this file', e.message==='prunefail'
+            ? 'I cannot prove that the pages you removed are not left hidden inside the new file (there is content I cannot read).'
+            : 'This PDF has internal references to objects that do not exist; I will not rebuild it like this.',
+          [['Save as images','Each page becomes an image: nothing hidden gets through, but the text can no longer be searched.',false]]);
         if (k!==0) return;
         try { out = await exportPdf(P, true, {raster:true}); redact = true; }
-        catch(e2){ console.error(e2); return info('Não consegui gerar o PDF', 'O original não foi alterado.'); } }
+        catch(e2){ console.error(e2); return info('Could not create the PDF', 'The original was not changed.'); } }
       else
-      return info('Não consegui gerar o PDF', /encrypt/i.test(e?.message||e?.name||'') ? 'Este PDF está cifrado: consigo mostrá-lo, mas não guardar alterações.' : 'Algo neste ficheiro impediu a gravação. O original não foi alterado.'); }
-    busy(true, 'A verificar o ficheiro…');
+      return info('Could not create the PDF', /encrypt/i.test(e?.message||e?.name||'') ? 'This PDF is encrypted: I can show it, but not save changes.' : 'Something in this file prevented saving. The original was not changed.'); }
+    busy(true, 'Checking the file…');
     const rebuilt = !(S.srcs.length===1 && P.length===S.srcs[0].doc.numPages && P.every((p,i)=>p.src===0 && p.idx===i));
     const check = await verifyOut(out.bytes, P, redact, rebuilt && !redact); busy(false);
-    if (!(await verifiedOrAsk(check, 'o ficheiro gerado'))) return;
-    if (cur.epoch!==epoch || S.rev!==rev) return info('O documento mudou', 'O documento mudou enquanto o ficheiro era preparado. Nada foi gravado: tenta outra vez.');
+    if (!(await verifiedOrAsk(check, 'the generated file'))) return;
+    if (cur.epoch!==epoch || S.rev!==rev) return info('The document changed', 'The document changed while the file was being prepared. Nothing was saved: try again.');
     await revision(how, out.bytes, {epoch:cur.epoch, rev}, check);
-    const note = out.stats?.dropped ? ` (${out.stats.dropped} caracteres do OCR não cabem na camada de texto)` : '';
+    const note = out.stats?.dropped ? ` (${out.stats.dropped} OCR characters do not fit in the text layer)` : '';
     await saveDraft(true);   // checkpoint before handing over to another app
     if (how==='share' || how==='print'){   // sharing doesn't count as saved
-      try { await handOver(how, fn, out.bytes, P.length); if (how==='share' && note) toast('Pronto'+note); }
+      try { await handOver(how, fn, out.bytes, P.length); if (how==='share' && note) toast('Done'+note); }
       catch(e){ console.error(e);   // after commit the chooser or print job may already be open: say so, never retry by ourselves (S-02)
-        if (e?.code==='unknown') info(how==='share' ? 'Não sei se a partilha abriu' : 'Não sei se a impressão começou', 'O Android recebeu o ficheiro, mas não confirmou o resto. A '+(how==='share' ? 'partilha' : 'impressão')+' pode já ter aberto: verifica antes de repetir. Não repeti nada.');
-        else info(how==='share' ? 'Não consegui partilhar' : 'Não consegui imprimir', 'O ficheiro não chegou inteiro ao Android, por isso não foi usado. Podes tentar outra vez.'); }
+        if (e?.code==='unknown') info(how==='share' ? 'Not sure the share opened' : 'Not sure printing started', 'Android received the file but did not confirm the rest. The '+(how==='share' ? 'share sheet' : 'print job')+' may already be open: check before trying again. I did not repeat anything.');
+        else info(how==='share' ? 'Could not share' : 'Could not print', 'The file did not reach Android intact, so it was not used. You can try again.'); }
       return; }
     try {
       const sv = await dl.save({filename:fn, data:new Blob([out.bytes])});
       if (sv?.unverified){   // written, but the destination can't be read back: the draft stays until a checked save (R-05)
-        return info('Gravado, mas sem confirmação', `O ficheiro "${fn}" foi escrito, mas o local escolhido não deixa ler o conteúdo para confirmar. Mantenho o rascunho e as alterações por guardar; se precisares de garantia, grava também noutro local (por exemplo, a pasta Transferências).`); }
+        return info('Saved, but not confirmed', `"${fn}" was written, but the chosen location does not let me read it back to confirm. I am keeping the draft and the unsaved changes; if you need certainty, also save it somewhere else (for example, the Downloads folder).`); }
       if (!partial && cur.epoch===epoch){ S.savedRev=rev; if (S.rev===rev) clearDraft(); }   // only the document that was saved, checked at the destination
-      toast('Guardado: '+fn+note);
+      toast('Saved: '+fn+note);
     } catch(e){
       if (e?.code==='declined') return;
-      if (e?.code==='host_unavailable') return info('Esta app não guarda ficheiros', 'A app do Claude neste telemóvel não consegue guardar ficheiros. Abre este link no Chrome e carrega em Guardar.');
-      if (e?.code==='rate_limited') return toast('Já há um pedido aberto. Tenta daqui a pouco.');
-      if (e?.code==='mismatch') return info('O ficheiro gravado ficou diferente', 'Li o ficheiro no destino e não é igual ao que a app escreveu. Grava outra vez, de preferência noutro local. O rascunho continua guardado.');
-      if (e?.code==='exists') return info('Não gravei por cima', 'O ficheiro escolhido já existe. Para não o estragar, não escrevi nada: grava com outro nome.');
-      if (e?.code==='unprovable') return info('Não gravei', `O local escolhido não deixa confirmar que "${fn}" está vazio, por isso não escrevi nada (podia estragar um ficheiro que já lá estivesse). O rascunho continua guardado: grava noutro local, por exemplo na pasta Transferências do telemóvel.`);
-      if (e?.code==='partial') return info('A gravação falhou a meio', 'O ficheiro no destino pode ter ficado incompleto (não o apaguei, porque podia não ser nosso). O rascunho continua guardado: grava outra vez.');
-      if (e?.code==='unknown') return info('Não sei se gravou', 'O Android aceitou o ficheiro, mas não recebi a confirmação do fim. Verifica o destino; o documento continua marcado como por guardar e o rascunho mantém-se.');
-      info('Não foi possível guardar', 'O ficheiro não foi gravado. O original não foi alterado.');
+      if (e?.code==='host_unavailable') return info('This app cannot save files', 'The Claude app on this phone cannot save files. Open this link in Chrome and tap Save.');
+      if (e?.code==='rate_limited') return toast('A request is already open. Try again shortly.');
+      if (e?.code==='mismatch') return info('The saved file is different', 'I read the file at the destination and it is not what the app wrote. Save again, preferably somewhere else. The draft is still kept.');
+      if (e?.code==='exists') return info('Not saved over an existing file', 'The chosen file already exists. To avoid damaging it, I wrote nothing: save under another name.');
+      if (e?.code==='unprovable') return info('Not saved', `The chosen location does not let me confirm that "${fn}" is empty, so I wrote nothing (I could damage a file that was already there). The draft is still kept: save somewhere else, for example the phone's Downloads folder.`);
+      if (e?.code==='partial') return info('Saving failed halfway', 'The file at the destination may be incomplete (I did not delete it, because it might not be ours). The draft is still kept: save again.');
+      if (e?.code==='unknown') return info('Not sure it saved', 'Android accepted the file, but I did not get confirmation that it finished. Check the destination; the document stays marked as unsaved and the draft is kept.');
+      info('Could not save', 'The file was not saved. The original was not changed.');
     }
   } finally { $('bSave').disabled=false; }
 }); }
-const outName = () => S.fresh ? S.name : S.name.replace(/\.pdf$/i,'') + '-editado.pdf';
+const outName = () => S.fresh ? S.name : S.name.replace(/\.pdf$/i,'') + '-edited.pdf';
 $('bSave').onclick = () => deliver(S.pages, outName(), 'save');
 $('bShare').onclick = () => deliver(S.pages, outName(), 'share');
 
@@ -1084,30 +1084,30 @@ function scanOpen(){
   if (!AB?.scanNative){ SC.pages=[]; $('fScan').click(); return; }
   return exclusive('scan', async () => {
     await saveDraft(true);   // checkpoint: Android may close this app while the scanner is open
-    busy(true, 'A abrir o scanner…');
+    busy(true, 'Opening the scanner…');
     await new Promise(res => { scanEnd=res; try { AB.scanNative(); } catch { res(); __scanDone('unavailable'); } });
   });
 }
 window.__scanDone = status => {   // cancelled | unavailable | error
   const end=scanEnd; scanEnd=null; busy(false); end?.();
-  if (status==='unavailable'){ toast('Scanner do Google indisponível: a usar o da app'); SC.pages=[]; setTimeout(()=>$('fScan').click(), 100); }
-  else if (status==='error') info('O scanner falhou','Tenta outra vez. Se repetir, usa Pasta → Digitalizar e depois "Foto inteira".');
+  if (status==='unavailable'){ toast('Google scanner unavailable: using the app\'s own'); SC.pages=[]; setTimeout(()=>$('fScan').click(), 100); }
+  else if (status==='error') info('The scanner failed','Try again. If it happens again, use Scan in the bottom bar and then "Whole photo".');
 };
 window.__scanFallback = () => __scanDone('unavailable');
 // The scanned PDF waits in the app's private cache; it is fetched once, then imported
 window.__scanResultUrl = async (url, n) => {
-  busy(true, 'A importar a digitalização…');
+  busy(true, 'Importing the scan…');
   try { const r=await fetch(url); if (!r.ok) throw new Error('fetch'); await openScanned(new Uint8Array(await r.arrayBuffer()), n||1); }
-  catch(e){ console.error(e); info('Não consegui abrir a digitalização','Experimenta outra vez.'); }
+  catch(e){ console.error(e); info('Could not open the scan','Try again.'); }
   finally { const end=scanEnd; scanEnd=null; busy(false); end?.(); }
 };
 window.__scanResult = async (b64, n) => { try { await openScanned(unb64(b64), n||1); } finally { const end=scanEnd; scanEnd=null; end?.(); } };
 async function scanLoad(file){
-  busy(true, 'A preparar a foto…');
-  try { SC.src = await loadImage(file, 2400); } catch(e){ busy(false); return info('Não consegui ler a foto','Experimenta outra vez.'); }
+  busy(true, 'Preparing the photo…');
+  try { SC.src = await loadImage(file, 2400); } catch(e){ busy(false); return info('Could not read the photo','Try again.'); }
   busy(false);
   const w=SC.src.width, h=SC.src.height, m=.04; SC.q=[[w*m,h*m],[w*(1-m),h*m],[w*(1-m),h*(1-m)],[w*m,h*(1-m)]];
-  $('scTitle').textContent=`Página ${SC.pages.length+1}`; $('scan').classList.add('show'); requestAnimationFrame(scanDraw);
+  $('scTitle').textContent=`Page ${SC.pages.length+1}`; $('scan').classList.add('show'); requestAnimationFrame(scanDraw);
 }
 function scanDraw(){
   const st=$('scStage'), cv=$('scCv'), r=dpr(), W=st.clientWidth, H=st.clientHeight; if (!SC.src || !W) return;
@@ -1186,17 +1186,17 @@ function filter(c, mode){
 }
 async function scanAdd(){
   if (!SC.src) return false;
-  if (!quadOk(SC.q, SC.src.width, SC.src.height)){ info('Cantos inválidos', 'Os cantos não formam uma folha (cruzados ou demasiado juntos). Ajusta-os ou carrega em "Foto inteira".'); return false; }
-  busy(true, 'A corrigir a página…');
+  if (!quadOk(SC.q, SC.src.width, SC.src.height)){ info('Invalid corners', 'The corners do not form a sheet (crossed or too close). Adjust them or tap "Whole photo".'); return false; }
+  busy(true, 'Straightening the page…');
   await new Promise(r=>setTimeout(r,30));
   let c;
   try { c=filter(warp(SC.src, SC.q), SC.filter); SC.pages.push({bytes:await canvasBytes(c,'image/jpeg',.85), w:c.width, h:c.height}); SC.src=null; return true; }
-  catch(e){ console.error(e); info('Não consegui processar a foto','A foto continua aqui: ajusta os cantos e tenta outra vez.'); return false; }   // keep the photo
+  catch(e){ console.error(e); info('Could not process the photo','The photo is still here: adjust the corners and try again.'); return false; }   // keep the photo
   finally { if (c){ c.width=c.height=0; } busy(false); }
 }
 async function scanFinish(){
   $('scan').classList.remove('show'); if (!SC.pages.length) return;
-  busy(true, 'A criar o PDF…');
+  busy(true, 'Creating the PDF…');
   try {
     const d=await PDFDocument.create();
     // short side = A4 width (595 pt), aspect ratio of the photo kept
@@ -1204,7 +1204,7 @@ async function scanFinish(){
       d.addPage([w,h]).drawImage(img,{x:0,y:0,width:w,height:h}); }
     const bytes=await d.save(), n=SC.pages.length; SC.pages=[];
     busy(false); await exclusive('scan', () => openScanned(bytes, n));
-  } catch(e){ console.error(e); info('Não consegui criar o PDF','Experimenta outra vez.'); }
+  } catch(e){ console.error(e); info('Could not create the PDF','Try again.'); }
   busy(false);
 }
 // A finished scan is never thrown away: no cancel button, and if the current document has unsaved
@@ -1213,11 +1213,11 @@ async function openScanned(bytes, n){
   await ready;
   const stamp=new Date().toISOString().slice(0,16).replace('T',' ').replace(':','h');
   let replace=true;
-  if (!S.sample){ const k=await ask('Digitalização pronta', `${n} página${n>1?'s':''}.`, [['Abrir como PDF novo','',true],['Juntar no fim deste PDF','',false]], {noCancel:true}); replace = k!==1; }
-  if (replace && !(await okToReplace())){ replace=false; toast('Juntei a digitalização no fim, para não perderes nada'); }
+  if (!S.sample){ const k=await ask('Scan ready', `${n} page${n>1?'s':''}.`, [['Open as a new PDF','',true],['Add to the end of this PDF','',false]], {noCancel:true}); replace = k!==1; }
+  if (replace && !(await okToReplace())){ replace=false; toast('I added the scan at the end, so you lose nothing'); }
   busy(true);
-  try { await addPdf(bytes, `digitalizacao ${stamp}.pdf`, replace); if (replace){ S.rev++; S.fresh=true; } toast('Digitalização pronta. Carrega em Guardar para a gravar.'); }
-  catch(e){ console.error(e); info('Não consegui abrir a digitalização', openErr(e)); }
+  try { await addPdf(bytes, `scan ${stamp}.pdf`, replace); if (replace){ S.rev++; S.fresh=true; } toast('Scan ready. Tap Save to keep it.'); }
+  catch(e){ console.error(e); info('Could not open the scan', openErr(e)); }
   finally { busy(false); }
 }
 
@@ -1228,7 +1228,7 @@ async function kv(mode, fn){ const db=await DB(); return new Promise((res,rej)=>
 // All draft writes and deletions run one after another, so a late write can't undo a deletion
 let dq=Promise.resolve(), draftRev=-1; const stored=new Set();
 let draftWarned=false;
-const draftOp = fn => (dq = dq.then(fn).catch(e=>{ console.warn('draft', e); if (!draftWarned && dirty()){ draftWarned=true; toast('Atenção: não consegui guardar a cópia de segurança (pouco espaço?). Guarda o teu trabalho.'); } }));
+const draftOp = fn => (dq = dq.then(fn).catch(e=>{ console.warn('draft', e); if (!draftWarned && dirty()){ draftWarned=true; toast('Warning: could not save the backup copy (low on space?). Save your work.'); } }));
 function saveDraft(force){ return draftOp(async () => {
   if (!dirty() || (!force && S.rev===draftRev)) return; const rev=S.rev;
   try {
@@ -1248,9 +1248,9 @@ async function recoverDraft(){
   let st; try { st=await kv('readonly', x=>x.get('state')); } catch { return; }
   if (!st || !st.srcs?.length) return;
   for (;;){
-    const k=await ask('Recuperar trabalho?', `Há alterações não guardadas a "${st.name}".`, [['Recuperar','',true],['Descartar','Apaga o rascunho de vez',false]], {noCancel:true});
+    const k=await ask('Recover your work?', `There are unsaved changes to "${st.name}".`, [['Recover','',true],['Discard','Deletes the draft for good',false]], {noCancel:true});
     if (k!==0){ await clearDraft(); return; }
-    busy(true, 'A recuperar…');
+    busy(true, 'Recovering…');
     const items=[], imgs=[];
     try {
       for (const id of st.srcs){ const bytes=await kv('readonly', x=>x.get('src:'+id)); if (!bytes) throw new Error('missing'); items.push({bytes, doc:await loadDoc(bytes), id, name:st.name}); }
@@ -1263,11 +1263,11 @@ async function recoverDraft(){
       try { await build(); } catch(e){ restoreState(old); await build().catch(()=>{}); throw e; }
       old.srcs.forEach(x=>x.doc.destroy().catch(()=>{}));
       [...S.srcs.map(x=>x.id), ...S.imgs.keys()].forEach(id=>stored.add(id));   // already in the database
-      syncStorage(); updUndo(); opts(); busy(false); toast('Trabalho recuperado. Carrega em Guardar quando quiseres.'); return;
+      syncStorage(); updUndo(); opts(); busy(false); toast('Work recovered. Tap Save whenever you like.'); return;
     } catch(e){
       console.error(e); busy(false);
       if (!S.srcs.some(x=>items.some(it=>it.doc===x.doc))){ items.forEach(it=>it.doc?.destroy().catch(()=>{})); imgs.forEach(([,im])=>im.bmp?.close?.()); }   // nothing half-loaded stays in memory
-      const r=await ask('Não consegui recuperar', 'O rascunho continua guardado. Podes tentar outra vez (fecha outras apps para libertar memória) ou descartá-lo.', [['Tentar outra vez','',true],['Descartar o rascunho','',false]], {noCancel:true});
+      const r=await ask('Could not recover', 'The draft is still kept. You can try again (close other apps to free memory) or discard it.', [['Try again','',true],['Discard the draft','',false]], {noCancel:true});
       if (r===1){ await clearDraft(); return; }
     }
   }
@@ -1316,14 +1316,14 @@ function runOcr(){ return exclusive('ocr', async () => {
   for (const p of P){ const t=await pageText(p); if (t.str.replace(/\s/g,'').length>=20 && !S.ocr.get(pkey(p))) native.add(p.id); }
   let list=P.filter(p=>!native.has(p.id) && !S.ocr.has(pkey(p)));
   if (!list.length){
-    const k=await ask('Reconhecer texto', 'Todas as páginas já têm texto.', [['Reconhecer na mesma','O resultado só serve para pesquisar e exportar .md; não é acrescentado ao PDF, para não duplicar texto.',false]]);
+    const k=await ask('Recognise text', 'Every page already has text.', [['Recognise anyway','The result is only used for search and .md export; it is not added to the PDF, to avoid duplicate text.',false]]);
     if (k!==0) return; list=P;
   }
   snap();   // one undo step for the whole run
   let ok=0, empty=0;
   try {
     for (const [n,p] of list.entries()){
-      busy(true, `A reconhecer texto… página ${n+1} de ${list.length}`);
+      busy(true, `Recognising text… page ${n+1} of ${list.length}`);
       const lines=await ocrPage(p);
       if (!lines.length){ empty++; continue; }   // an empty answer is not stored as "done"
       S.ocr=new Map(S.ocr).set(pkey(p), {lines, native:native.has(p.id)}); S.rev++; ok++;   // each page is kept as soon as it's read
@@ -1331,48 +1331,48 @@ function runOcr(){ return exclusive('ocr', async () => {
   } catch(e){
     console.error(e);
     const m=e.message||'';
-    info('O reconhecimento parou', /busy/.test(m) ? 'O reconhecimento anterior ainda está a terminar no telemóvel. Tenta outra vez daqui a pouco.' : /model_downloading|download/i.test(m) ? 'O Google Play está a descarregar o OCR para o telemóvel (precisa de internet só desta vez). Tenta outra vez daqui a um minuto.'
-      : /unavailable/i.test(m) ? 'O OCR do Google não está disponível neste telemóvel.'
-      : /timeout/i.test(m) ? 'O reconhecimento demorou demasiado. As páginas anteriores ficaram feitas.'
-      : 'Não consegui reconhecer o texto desta página. As anteriores ficaram feitas.');
+    info('Recognition stopped', /busy/.test(m) ? 'The previous recognition is still finishing on the phone. Try again shortly.' : /model_downloading|download/i.test(m) ? 'Google Play is downloading OCR to the phone (needs internet this once). Try again in a minute.'
+      : /unavailable/i.test(m) ? 'Google OCR is not available on this phone.'
+      : /timeout/i.test(m) ? 'Recognition took too long. The earlier pages are done.'
+      : 'Could not recognise the text on this page. The earlier ones are done.');
   }
   if (!ok){ S.hist.pop(); updUndo(); }   // nothing recognised: no empty undo step
-  if (ok) toast(`Texto reconhecido em ${ok} página${ok>1?'s':''}${empty?`; ${empty} sem texto`:''}.`);
-  else if (empty) info('Não encontrei texto', 'Se é a primeira vez que usas o OCR, o Google Play pode ainda estar a descarregá-lo. Tenta outra vez daqui a um minuto.');
+  if (ok) toast(`Text recognised on ${ok} page${ok>1?'s':''}${empty?`; ${empty} without text`:''}.`);
+  else if (empty) info('No text found', 'If this is the first time you use OCR, Google Play may still be downloading it. Try again in a minute.');
   searchChanged();
 }); }
 // ---------- export text as Markdown ----------
 function exportMd(){ return exclusive('md', async () => {
   // The working document still holds the original text under every cover: refuse rather than leak it
-  if (S.pages.some(p=>p.ann.some(a=>a.t==='wo'))) return info('Exportação bloqueada', 'Há zonas tapadas e o texto por baixo continua no documento de trabalho. Guarda com "Apagar de verdade", abre esse PDF novo e exporta a partir dele.');
+  if (S.pages.some(p=>p.ann.some(a=>a.t==='wo'))) return info('Export blocked', 'There are redacted areas and the text underneath is still in the working document. Save with "Remove for good", open that new PDF and export from it.');
   if (!dl){ try { dl = await window.claude?.use?.('downloads') ?? null; } catch {} }
-  if (!dl) return info('Exportar não disponível aqui', 'Abre no Chrome ou na app Android.');
-  busy(true, 'A extrair o texto…'); let md=`# ${S.name.replace(/\.pdf$/i,'')}\n`, empty=0;
+  if (!dl) return info('Export is not available here', 'Open it in Chrome or in the Android app.');
+  busy(true, 'Extracting the text…'); let md=`# ${S.name.replace(/\.pdf$/i,'')}\n`, empty=0;
   for (const [i,p] of S.pages.entries()){
     let txt; const o=S.ocr.get(pkey(p));
     if (o && !o.native){ txt=''; o.lines.forEach((l,j)=>{ txt += (j && l.k!==o.lines[j-1].k ? '\n\n' : j ? '\n' : '') + l.t; }); }
     else { const pg=await getPage(p), tc=await pg.getTextContent(); txt=tc.items.map(it=>(it.str||'')+(it.hasEOL?'\n':' ')).join('').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim(); }
     const notes=p.ann.filter(a=>a.t==='tx').map(a=>'> '+a.txt.replace(/\n/g,'\n> '));
     if (!txt) empty++;
-    md += `\n## Página ${i+1}\n\n${txt || '_(sem texto: usa Reconhecer texto)_'}\n${notes.length ? '\n'+notes.join('\n\n')+'\n' : ''}`;
+    md += `\n## Page ${i+1}\n\n${txt || '_(no text: use Recognise text)_'}\n${notes.length ? '\n'+notes.join('\n\n')+'\n' : ''}`;
   }
   busy(false); await saveDraft(true);
-  try { await dl.save({filename:S.name.replace(/\.pdf$/i,'')+'.md', data:new Blob([md])}); toast(empty ? `Exportado (${empty} página${empty>1?'s':''} sem texto)` : 'Texto exportado'); }
-  catch(e){ if (e?.code!=='declined') info('Não foi possível exportar', 'O ficheiro não foi gravado.'); }
+  try { await dl.save({filename:S.name.replace(/\.pdf$/i,'')+'.md', data:new Blob([md])}); toast(empty ? `Exported (${empty} page${empty>1?'s':''} without text)` : 'Text exported'); }
+  catch(e){ if (e?.code!=='declined') info('Could not export', 'The file was not saved.'); }
 }); }
 // ---------- close ----------
 const sampleBytes = async () => new Uint8Array(await (await fetch(new URL('sample.pdf', import.meta.url))).arrayBuffer());
-async function showSample(){ await addPdf(await sampleBytes(), 'exemplo.pdf', true); S.sample=true; S.name='exemplo.pdf'; document.body.classList.add('sample'); }
+async function showSample(){ await addPdf(await sampleBytes(), 'example.pdf', true); S.sample=true; S.name='example.pdf'; document.body.classList.add('sample'); }
 function closeDoc(){ return exclusive('close', async () => {
-  if (S.sample) return toast('Não há nenhum PDF aberto');
+  if (S.sample) return toast('No PDF is open');
   if (!(await okToReplace())) return;
   show('doc'); setEdit(false); closeSearch();
-  await showSample(); await clearDraft(); toast('PDF fechado');
+  await showSample(); await clearDraft(); toast('PDF closed');
 }); }
 $('bClose').onclick = closeDoc;
 
 // ---------- menu & wiring ----------
-const THEMES={auto:'Automático (como o telemóvel)', light:'Claro', dark:'Escuro'};
+const THEMES={auto:'Automatic (like the phone)', light:'Light', dark:'Dark'};
 let theme='auto'; try { theme=localStorage.getItem('pdfdudu-theme')||'auto'; } catch {}
 const darkMQ=matchMedia('(prefers-color-scheme: dark)');
 // In the Android app, "automatic" follows the phone's own setting, reported by the app itself
@@ -1385,37 +1385,37 @@ function applyTheme(){
   try { AB?.theme?.(dark); } catch {}
 }
 darkMQ.addEventListener?.('change', applyTheme); applyTheme();
-async function chooseTheme(){ const keys=Object.keys(THEMES), t=await ask('Aspeto','As páginas do PDF ficam sempre brancas, como papel.', keys.map(x=>[THEMES[x],'',x===theme])); if (t>=0){ theme=keys[t]; try { localStorage.setItem('pdfdudu-theme',theme); } catch {} applyTheme(); } }
+async function chooseTheme(){ const keys=Object.keys(THEMES), t=await ask('Appearance','PDF pages always stay white, like paper.', keys.map(x=>[THEMES[x],'',x===theme])); if (t>=0){ theme=keys[t]; try { localStorage.setItem('pdfdudu-theme',theme); } catch {} applyTheme(); } }
 // Folder: files only. Document tools live in the bottom bar (swipe left); look and "about" in the ⋯ menu.
 $('bMenu').onclick = async () => {
   const items=[
-    ['Abrir PDF','Substitui o documento atual', ()=>$('fOpen').click()],
-    ['Juntar outro PDF','Acrescenta as páginas no fim', ()=>$('fMerge').click()],
-    !S.sample && ['Fechar PDF','Volta ao ecrã inicial', closeDoc],
+    ['Open PDF','Replaces the current document', ()=>$('fOpen').click()],
+    ['Merge another PDF','Adds its pages at the end', ()=>$('fMerge').click()],
+    !S.sample && ['Close PDF','Back to the start screen', closeDoc],
   ].filter(Boolean);
-  const k=await ask('Ficheiro', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
+  const k=await ask('File', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
 };
 const RELEASES='https://github.com/jpmscivil-svg/pdfdudu-dev/releases/latest';
 const appVersion = () => { try { return AB?.version?.() || ''; } catch { return ''; } };
 async function about(){
   const v=appVersion();
-  const k=await ask('PDF Dudu', `Versão instalada: ${v || 'desconhecida (fora do Android)'}.\nA app não tem acesso à internet, por isso não procura atualizações sozinha: o botão abre a página de versões no browser, onde vês a mais recente.`,
-    [['Ver se há versão nova','Abre a página de versões no browser',true]]);
+  const k=await ask('PDF Dudu', `Installed version: ${v || 'unknown (not on Android)'}.\nThe app has no internet access, so it does not look for updates by itself: the button opens the releases page in the browser, where you can see the latest one.`,
+    [['Check for a new version','Opens the releases page in the browser',true]]);
   if (k===0){ if (AB?.openReleases) AB.openReleases(); else window.open(RELEASES, '_blank', 'noopener'); }
 }
 $('bMore').onclick = async () => {
   const v=appVersion();
   const items=[
-    ['Aspeto: '+THEMES[theme],'Claro, escuro ou automático', chooseTheme],
-    ['Sobre o PDF Dudu', v ? 'Versão '+v : 'Versão e atualizações', about],
+    ['Appearance: '+THEMES[theme],'Light, dark or automatic', chooseTheme],
+    ['About PDF Dudu', v ? 'Version '+v : 'Version and updates', about],
   ];
-  const k=await ask('Mais', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
+  const k=await ask('More', '', items.map(([t,sub])=>[t,sub,false])); if (k>=0) items[k][2]();
 };
 // Document tools in the bottom bar
 const ACTS={
   scan: scanOpen,
   ocr: runOcr,
-  inspect: () => S.sample ? toast('Abre um PDF primeiro') : chooseInspect(),
+  inspect: () => S.sample ? toast('Open a PDF first') : chooseInspect(),
   print: () => deliver(S.pages, outName(), 'print'),
   md: exportMd,
 };
@@ -1473,10 +1473,10 @@ const runTool1 = (kind, bytes, opts, prog, send) => new Promise((res,rej)=>{ con
 const runTool = (kind, bytes, opts, prog) => runTool1(kind, bytes, opts, prog, false).catch(e => e?.message==='nobuf' ? runTool1(kind, bytes, opts, prog, true) : Promise.reject(e));
 function cancelTools(){ tw?.terminate(); tw=null; twHas=new Set(); twWait.forEach(w=>w.rej(Object.assign(new Error('cancelled'), {cancelled:true}))); twWait.clear(); }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const kb = b => b==null ? 'desconhecido' : b>=1048576 ? (b/1048576).toFixed(2).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB';
-const unk = v => v==null || v==='' ? '<i class="unk">desconhecido</i>' : esc(v);
-const conf = k => `<span class="cf cf-${k}">${{c:'confirmado',i:'inferido',u:'desconhecido'}[k]||k}</span>`;
-const fmtD = s => { const d=PDFTools.pdfDate(s) || (s && !isNaN(Date.parse(s)) ? {t:Date.parse(s)} : null); return d ? new Date(d.t).toLocaleString('pt-PT') : s; };
+const kb = b => b==null ? 'unknown' : b>=1048576 ? (b/1048576).toFixed(2)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
+const unk = v => v==null || v==='' ? '<i class="unk">unknown</i>' : esc(v);
+const conf = k => `<span class="cf cf-${k}">${{c:'confirmed',i:'inferred',u:'unknown'}[k]||k}</span>`;
+const fmtD = s => { const d=PDFTools.pdfDate(s) || (s && !isNaN(Date.parse(s)) ? {t:Date.parse(s)} : null); return d ? new Date(d.t).toLocaleString('en-GB') : s; };
 // Session = one fixed copy of bytes, analysed and transformed as a unit:
 //   scope 'current' → the document as it would be saved (covered areas erased for real); 'source' → one file as opened; 'locked' → encrypted file.
 // Every async step carries the session token; a closed, cancelled or replaced session never updates the screen or saves.
@@ -1488,13 +1488,13 @@ const isUntouched = () => { const P=S.pages; return S.srcs.length===1 && P.lengt
 function saveOut(fn, bytes, type='application/pdf'){
   return exclusive('save', async () => {
     if (!dl){ try { dl = await window.claude?.use?.('downloads') ?? null; } catch { dl = null; } }
-    if (!dl) return info('Guardar não disponível aqui', 'Abre esta página no browser (Chrome) para guardar ficheiros.');
+    if (!dl) return info('Saving is not available here', 'Open this page in the browser (Chrome) to save files.');
     try { const sv = await dl.save({filename:fn, data:new Blob([bytes], {type})});
-      if (sv?.unverified){ info('Gravado, mas sem confirmação', `"${fn}" foi escrito, mas o local escolhido não deixa confirmar o conteúdo.`); return false; }
-      toast('Guardado: '+fn); return true; }
+      if (sv?.unverified){ info('Saved, but not confirmed', `"${fn}" was written, but the chosen location does not let me confirm its contents.`); return false; }
+      toast('Saved: '+fn); return true; }
     catch(e){ if (e?.code==='declined') return false;
-      info(e?.code==='exists' || e?.code==='unprovable' ? 'Não gravei por cima' : e?.code==='unknown' ? 'Não sei se gravou' : 'Não consegui guardar',
-        e?.code==='exists' ? 'O ficheiro escolhido já existe: grava com outro nome.' : e?.code==='unprovable' ? 'Não consegui confirmar que o destino estava vazio, por isso não escrevi nada. Grava noutro local.' : e?.code==='unknown' ? 'Não recebi a confirmação do fim. Verifica o destino.' : e?.code==='partial' ? 'A gravação falhou a meio: o ficheiro no destino pode ter ficado incompleto.' : 'O ficheiro não foi gravado. Tenta outra vez.'); return false; }
+      info(e?.code==='exists' || e?.code==='unprovable' ? 'Not saved over an existing file' : e?.code==='unknown' ? 'Not sure it saved' : 'Could not save',
+        e?.code==='exists' ? 'The chosen file already exists: save under another name.' : e?.code==='unprovable' ? 'Could not confirm the destination was empty, so I wrote nothing. Save somewhere else.' : e?.code==='unknown' ? 'I did not get confirmation that it finished. Check the destination.' : e?.code==='partial' ? 'Saving failed halfway: the file at the destination may be incomplete.' : 'The file was not saved. Try again.'); return false; }
   });
 }
 const base = () => (IS.src?.name || S.name).replace(/\.pdf$/i,'');
@@ -1505,28 +1505,28 @@ let cbCache=null;
 async function currentBytes(){ if (isUntouched()) return S.srcs[0].bytes; const k=epoch+':'+S.rev; if (cbCache?.k===k) return cbCache.b;
   const b=(await exportPdf(S.pages, hasCovers())).bytes; cbCache={k, b}; return b; }
 async function lockedPdf(bytes, name, fileDate){
-  const k=await ask('PDF protegido por palavra-passe', 'Não consigo abri-lo sem a palavra-passe. Posso mostrar as propriedades do ficheiro e o tipo de proteção.', [['Ver propriedades','',true]]);
+  const k=await ask('Password-protected PDF', 'I cannot open it without the password. I can show the file properties and the type of protection.', [['View properties','',true]]);
   if (k===0) openInspector({bytes, name, fileDate, scope:'locked', epoch:-1, rev:-1, signedAny:false});
 }
 async function chooseInspect(){
   const signedAny = (await Promise.all(S.srcs.map(x=>x.signedP||false))).some(Boolean) || S.srcs.some(x=>PDFTools.quickSigned(x.bytes));
   if (isUntouched()) return openInspector({bytes:S.srcs[0].bytes, name:S.srcs[0].name||S.name, fileDate:S.srcs[0].fileDate, scope:'current', epoch, rev:S.rev, signedAny});
-  const k = await ask('O que inspecionar?', 'O inspetor trabalha sempre sobre uma cópia fixa, e o que mostra é exatamente o que transforma.',
-    [['Documento atual', 'Com as tuas alterações: é o que vais guardar'+(hasCovers() ? '. As zonas tapadas são apagadas de verdade nesta cópia.' : ''), true],
-     ...S.srcs.map((x,i)=>[`Ficheiro original: ${x.name||'ficheiro '+(i+1)}`, `Tal como foi aberto (${kb(x.bytes.length)}); sem as tuas alterações`, false])]);
+  const k = await ask('What to inspect?', 'The inspector always works on a fixed copy, and what it shows is exactly what it transforms.',
+    [['Current document', 'With your changes: this is what you will save'+(hasCovers() ? '. Redacted areas are removed for good in this copy.' : ''), true],
+     ...S.srcs.map((x,i)=>[`Original file: ${x.name||'file '+(i+1)}`, `As it was opened (${kb(x.bytes.length)}); without your changes`, false])]);
   if (k<0) return;
-  if (k>0){ const x=S.srcs[k-1]; return openInspector({bytes:x.bytes, name:x.name||`ficheiro-${k}.pdf`, fileDate:x.fileDate, scope:'source', epoch, rev:S.rev, signedAny:!!(await x.signedP) || PDFTools.quickSigned(x.bytes), covers:hasCovers()}); }
-  return exclusive('tools', async () => { let b; try { b = await currentBytes(); } catch(e){ console.error(e); return info('Não consegui preparar o documento', 'Algo impediu a exportação. O documento não foi alterado.'); }
+  if (k>0){ const x=S.srcs[k-1]; return openInspector({bytes:x.bytes, name:x.name||`file-${k}.pdf`, fileDate:x.fileDate, scope:'source', epoch, rev:S.rev, signedAny:!!(await x.signedP) || PDFTools.quickSigned(x.bytes), covers:hasCovers()}); }
+  return exclusive('tools', async () => { let b; try { b = await currentBytes(); } catch(e){ console.error(e); return info('Could not prepare the document', 'Something prevented the export. The document was not changed.'); }
     openInspector({bytes:b, name:S.name, scope:'current', epoch, rev:S.rev, signedAny, redacted:hasCovers()}); });
 }
 async function openInspector(src){
   const tok = ++IS.tok;
   Object.assign(IS, {src, R:null, opt:null, priv:null, tab:'sum', prev:null}); $('insp').classList.add('show'); $('inName').textContent=src.name;
-  $('inBody').innerHTML='<p class="mut">A analisar…</p>'; $('inFoot').innerHTML=''; renderTabs();
-  prog(true, 'A analisar o ficheiro…');
-  try { const r=(await runTool('inspect', src.bytes, {name:src.name, fileDate: src.fileDate ? new Date(src.fileDate).toLocaleString('pt-PT') : null}, p=>alive(tok) && prog(true, p.msg, p.done/p.total))).report;
+  $('inBody').innerHTML='<p class="mut">Analysing…</p>'; $('inFoot').innerHTML=''; renderTabs();
+  prog(true, 'Analysing the file…');
+  try { const r=(await runTool('inspect', src.bytes, {name:src.name, fileDate: src.fileDate ? new Date(src.fileDate).toLocaleString('en-GB') : null}, p=>alive(tok) && prog(true, p.msg, p.done/p.total))).report;
     if (!alive(tok)) return; IS.R=r; }
-  catch(e){ if (!alive(tok)) return; prog(false); if (e.cancelled){ closeInspector(); return; } $('inBody').innerHTML=`<p>Não consegui analisar este ficheiro.</p><p class="mut">${esc(e.user||e.message)}</p>`; return; }
+  catch(e){ if (!alive(tok)) return; prog(false); if (e.cancelled){ closeInspector(); return; } $('inBody').innerHTML=`<p>Could not analyse this file.</p><p class="mut">${esc(e.user||e.message)}</p>`; return; }
   prog(false); render();
 }
 function closeInspector(){
@@ -1537,8 +1537,8 @@ function closeInspector(){
 // the session must still describe what is on screen; a 'current' session is refreshed when the document changed (e.g. metadata applied)
 async function freshSession(tok){
   const s = IS.src; if (!s || s.scope==='locked') return false;
-  if (s.epoch !== epoch){ info('O documento mudou', 'Abriste outro documento. Fecha e volta a abrir o inspetor.'); return false; }
-  if (s.scope==='current' && s.rev !== S.rev){ prog(true, 'A atualizar a cópia do documento…');
+  if (s.epoch !== epoch){ info('The document changed', 'You opened another document. Close and reopen the inspector.'); return false; }
+  if (s.scope==='current' && s.rev !== S.rev){ prog(true, 'Updating the document copy…');
     const b = await currentBytes(); if (!alive(tok)) return false;
     const r = (await runTool('inspect', b, {name:s.name})).report; if (!alive(tok)) return false;
     Object.assign(s, {bytes:b, rev:S.rev, redacted:hasCovers()}); IS.R = r;
@@ -1546,131 +1546,131 @@ async function freshSession(tok){
   return true;
 }
 function prog(on, msg, f){ $('inProg').hidden=!on; if (msg) $('inProgT').textContent=msg; $('inProgB').style.width = f==null ? '30%' : Math.round(f*100)+'%'; $('inProgB').classList.toggle('ind', f==null); }
-$('inCancel').onclick=()=>{ IS.tok++; cancelTools(); prog(false); toast('Cancelado: o resultado é descartado e nada foi gravado'); IS.tok++; render(); };
+$('inCancel').onclick=()=>{ IS.tok++; cancelTools(); prog(false); toast('Cancelled: the result is discarded and nothing was saved'); IS.tok++; render(); };
 $('inClose').onclick=closeInspector;
-const TABS=[['sum','Resumo'],['meta','Metadados'],['tech','Técnico'],['priv','Privacidade'],['opt','Otimizar'],['res','Resultados']];
+const TABS=[['sum','Summary'],['meta','Metadata'],['tech','Technical'],['priv','Privacy'],['opt','Optimise'],['res','Results']];
 function renderTabs(){ $('inTabs').innerHTML = TABS.filter(([k])=>k!=='res' || IS.opt).map(([k,t])=>`<button data-tab="${k}" class="${IS.tab===k?'on':''}">${t}</button>`).join(''); }
 $('inTabs').onclick=e=>{ const b=e.target.closest('[data-tab]'); if (!b || !IS.R) return; IS.tab=b.dataset.tab; render(); $('inBody').scrollTop=0; };
 function render(){ renderTabs(); const R=IS.R; if (!R) return; const f={sum:tabSum, meta:tabMeta, tech:tabTech, priv:tabPriv, opt:tabOpt, res:tabRes}[IS.tab]; $('inBody').innerHTML=f(R); $('inFoot').innerHTML=foot(); wire(); }
 const locked = () => IS.src.scope==='locked' || IS.R.encrypted;
-const lockedMsg = () => '<p class="note">Este PDF está cifrado. Sem a palavra-passe não consigo reescrevê-lo: só posso mostrar as propriedades.</p>';
-const scopeNote = () => IS.src.scope==='source' ? `<p class="note">Estás a ver o ficheiro original "${esc(IS.src.name)}", tal como foi aberto. As cópias criadas aqui partem deste ficheiro, sem as tuas alterações.</p>`
-  : IS.src.redacted ? '<p class="note">Cópia do documento atual com as zonas tapadas apagadas de verdade: não tem o texto escondido nem metadados do original.</p>' : '';
+const lockedMsg = () => '<p class="note">This PDF is encrypted. Without the password I cannot rewrite it: I can only show its properties.</p>';
+const scopeNote = () => IS.src.scope==='source' ? `<p class="note">You are viewing the original file "${esc(IS.src.name)}", as it was opened. Copies made here start from this file, without your changes.</p>`
+  : IS.src.redacted ? '<p class="note">Copy of the current document with the redacted areas removed for good: it has neither the hidden text nor the original\'s metadata.</p>' : '';
 function foot(){
-  if (IS.tab==='sum') return '<button class="chipb" data-act="md">Exportar relatório (.md)</button>';
+  if (IS.tab==='sum') return '<button class="chipb" data-act="md">Export report (.md)</button>';
   if (locked()) return '';
-  if (IS.tab==='meta') return IS.src.scope==='current' ? '<button class="save" data-act="meta">Aplicar ao documento</button>' : '';
-  if (IS.tab==='priv') return '<button class="save" data-act="priv">Limpar e criar cópia</button>';
-  if (IS.tab==='opt') return `${IS.o?.preset!=='lossless' ? '<button class="chipb" data-act="prev">Pré-visualizar limpeza</button>' : ''}<button class="save" data-act="opt">Otimizar</button>`;
-  if (IS.tab==='res') return '<button class="chipb" data-act="mdopt">Relatório da cópia</button><button class="chipb" data-act="edit">Abrir no editor</button><button class="save" data-act="saveopt">Guardar cópia</button>';
+  if (IS.tab==='meta') return IS.src.scope==='current' ? '<button class="save" data-act="meta">Apply to the document</button>' : '';
+  if (IS.tab==='priv') return '<button class="save" data-act="priv">Clean and create a copy</button>';
+  if (IS.tab==='opt') return `${IS.o?.preset!=='lossless' ? '<button class="chipb" data-act="prev">Preview cleaning</button>' : ''}<button class="save" data-act="opt">Optimise</button>`;
+  if (IS.tab==='res') return '<button class="chipb" data-act="mdopt">Copy report</button><button class="chipb" data-act="edit">Open in the editor</button><button class="save" data-act="saveopt">Save copy</button>';
   return '';
 }
 function tabSum(R){
   const s=R.summary, signed=R.forms.signatures.filter(x=>x.signed).length;
-  return `${scopeNote()}<div class="kpis"><div><b>${kb(R.file.size)}</b><span>tamanho</span></div><div><b>${R.file.pages}</b><span>páginas</span></div><div><b>${s.scans}</b><span>digitalizadas</span></div><div><b>${s.searchable}</b><span>com texto</span></div></div>
+  return `${scopeNote()}<div class="kpis"><div><b>${kb(R.file.size)}</b><span>size</span></div><div><b>${R.file.pages}</b><span>pages</span></div><div><b>${s.scans}</b><span>scanned</span></div><div><b>${s.searchable}</b><span>with text</span></div></div>
   ${locked() ? lockedMsg() : ''}
-  <h3>O que encontrei</h3><ul class="recs">${R.recs.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
-  ${signed ? `<p class="note">${signed} assinatura(s) digital(is) detetada(s). Não foram validadas criptograficamente.</p>` : ''}
-  <h3>Histórico e indícios</h3><ul class="plain">${R.forensic.map(f=>`<li class="lv-${f.level}">${esc(f.text)} ${conf(f.k)}</li>`).join('')}</ul>
+  <h3>What I found</h3><ul class="recs">${R.recs.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
+  ${signed ? `<p class="note">${signed} digital signature(s) detected. They were not validated cryptographically.</p>` : ''}
+  <h3>History and clues</h3><ul class="plain">${R.forensic.map(f=>`<li class="lv-${f.level}">${esc(f.text)} ${conf(f.k)}</li>`).join('')}</ul>
   <p class="mut small">${esc(R.forensicNote)}</p>
-  ${R.limits.length ? `<details><summary>Limitações desta análise (${R.limits.length})</summary><ul class="plain">${R.limits.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}`;
+  ${R.limits.length ? `<details><summary>Limits of this analysis (${R.limits.length})</summary><ul class="plain">${R.limits.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}`;
 }
 function tabMeta(R){
   const I=R.info, X=R.xmp||{}, cur = IS.src.scope==='current', m=(cur && S.meta)||{}, v=(k,d)=> k in m ? m[k] : d;
-  const rows=[['Título',I.Title,X.title],['Autor',I.Author,(X.creator||[]).join('; ')||null],['Assunto',I.Subject,X.description],['Palavras-chave',I.Keywords,X.keywords],['Programa de criação',I.Creator,X.creatorTool],['Produtor (PDF)',I.Producer,X.producer],['Criado',fmtD(I.CreationDate),X.createDate&&fmtD(X.createDate)],['Modificado',fmtD(I.ModDate),X.modifyDate&&fmtD(X.modifyDate)]];
-  const edit = locked() ? lockedMsg() : !cur ? '<p class="note">Para editar metadados, inspeciona o "Documento atual". Aqui só vês o ficheiro original.</p>' :
-    `<h3>Editar</h3><p class="mut small">As alterações entram no documento e ficam gravadas quando carregares em Guardar (Info e XMP em conjunto). Ao gravar com "Apagar de verdade" o ficheiro não leva metadados.</p>
-    ${R.xmp && !R.xmp.editable ? '<p class="note">O XMP deste ficheiro está num formato que não sei editar com segurança: só o dicionário Info seria alterado.</p>' : ''}
-    <label class="fld">Título<input id="mTitle" value="${esc(v('title',I.Title))}"></label><label class="fld">Autor<input id="mAuthor" value="${esc(v('author',I.Author))}"></label>
-    <label class="fld">Assunto<input id="mSubject" value="${esc(v('subject',I.Subject))}"></label><label class="fld">Palavras-chave<input id="mKeywords" value="${esc(v('keywords',I.Keywords))}"></label>`;
+  const rows=[['Title',I.Title,X.title],['Author',I.Author,(X.creator||[]).join('; ')||null],['Subject',I.Subject,X.description],['Keywords',I.Keywords,X.keywords],['Creator program',I.Creator,X.creatorTool],['Producer (PDF)',I.Producer,X.producer],['Created',fmtD(I.CreationDate),X.createDate&&fmtD(X.createDate)],['Modified',fmtD(I.ModDate),X.modifyDate&&fmtD(X.modifyDate)]];
+  const edit = locked() ? lockedMsg() : !cur ? '<p class="note">To edit metadata, inspect the "Current document". Here you only see the original file.</p>' :
+    `<h3>Edit</h3><p class="mut small">Changes go into the document and are saved when you tap Save (Info and XMP together). When saving with "Remove for good" the file carries no metadata.</p>
+    ${R.xmp && !R.xmp.editable ? '<p class="note">This file\'s XMP is in a format I cannot edit safely: only the Info dictionary would be changed.</p>' : ''}
+    <label class="fld">Title<input id="mTitle" value="${esc(v('title',I.Title))}"></label><label class="fld">Author<input id="mAuthor" value="${esc(v('author',I.Author))}"></label>
+    <label class="fld">Subject<input id="mSubject" value="${esc(v('subject',I.Subject))}"></label><label class="fld">Keywords<input id="mKeywords" value="${esc(v('keywords',I.Keywords))}"></label>`;
   return `${scopeNote()}${edit}
-  <h3>Ficheiro (sistema)</h3><table class="kv"><tr><th>Nome</th><td>${esc(R.file.name)}</td></tr><tr><th>Tamanho</th><td>${kb(R.file.size)} (${R.file.size.toLocaleString('pt-PT')} bytes)</td></tr><tr><th>Data do ficheiro</th><td>${unk(R.file.fileDate)}</td></tr></table>
-  <h3>Dentro do PDF</h3><table class="kv three"><tr><th></th><th>Info</th><th>XMP</th></tr>${rows.map(([l,a,b])=>`<tr><th>${l}</th><td>${unk(a)}</td><td>${R.xmp?unk(b):'<i class="unk">sem XMP</i>'}</td></tr>`).join('')}
+  <h3>File (system)</h3><table class="kv"><tr><th>Name</th><td>${esc(R.file.name)}</td></tr><tr><th>Size</th><td>${kb(R.file.size)} (${R.file.size.toLocaleString('en-GB')} bytes)</td></tr><tr><th>File date</th><td>${unk(R.file.fileDate)}</td></tr></table>
+  <h3>Inside the PDF</h3><table class="kv three"><tr><th></th><th>Info</th><th>XMP</th></tr>${rows.map(([l,a,b])=>`<tr><th>${l}</th><td>${unk(a)}</td><td>${R.xmp?unk(b):'<i class="unk">no XMP</i>'}</td></tr>`).join('')}
   ${R.custom.map(k=>`<tr><th>${esc(k)}</th><td>${unk(I[k])}</td><td></td></tr>`).join('')}</table>
-  <table class="kv"><tr><th>Versão PDF</th><td>${unk(R.file.version)}</td></tr><tr><th>Idioma</th><td>${unk(R.lang)}</td></tr><tr><th>Identificadores</th><td class="mono">${R.ids.length?R.ids.map(esc).join('<br>'):'<i class="unk">nenhum</i>'}</td></tr>
-  ${X.pdfa?`<tr><th>Conformidade</th><td>${esc(X.pdfa)} (declarada, não verificada)</td></tr>`:''}${X.documentID?`<tr><th>ID XMP</th><td class="mono">${esc(X.documentID)}</td></tr>`:''}</table>
-  ${X.history?.length?`<details><summary>Histórico XMP (${X.history.length})</summary><ul class="plain">${X.history.map(h=>`<li>${esc(h.when||'?')} · ${esc(h.action||'')} · ${esc(h.agent||'')}</li>`).join('')}</ul></details>`:''}`;
+  <table class="kv"><tr><th>PDF version</th><td>${unk(R.file.version)}</td></tr><tr><th>Language</th><td>${unk(R.lang)}</td></tr><tr><th>Identifiers</th><td class="mono">${R.ids.length?R.ids.map(esc).join('<br>'):'<i class="unk">none</i>'}</td></tr>
+  ${X.pdfa?`<tr><th>Conformance</th><td>${esc(X.pdfa)} (declared, not verified)</td></tr>`:''}${X.documentID?`<tr><th>ID XMP</th><td class="mono">${esc(X.documentID)}</td></tr>`:''}</table>
+  ${X.history?.length?`<details><summary>XMP history (${X.history.length})</summary><ul class="plain">${X.history.map(h=>`<li>${esc(h.when||'?')} · ${esc(h.action||'')} · ${esc(h.agent||'')}</li>`).join('')}</ul></details>`:''}`;
 }
 function tabTech(R){
   const z=R.sizes, tot=R.file.size||1, bar=(l,v)=>`<div class="bar"><span>${l}</span><i style="width:${Math.max(1,v/tot*100)}%"></i><b>${kb(v)}</b></div>`;
-  const enc=R.encrypted; const sig=R.forms.signatures, cov={inteiro:'cobre o ficheiro inteiro', 'revisão anterior':'<b>cobre uma versão anterior</b> (houve gravações depois)', malformado:'<b>ByteRange inválido</b>'};
-  return `<h3>Porque tem este tamanho</h3>${bar('Imagens',z.images)}${bar('Tipos de letra',z.fonts)}${bar('Conteúdo',z.content)}${bar('Anexos',z.attachments)}${bar('Metadados',z.metadata)}${bar('Outros',z.other)}
-  <table class="kv"><tr><th>Cifra e permissões</th><td>${enc?`${esc(enc.filter)} V${enc.v} R${enc.r}${enc.bits?`, ${enc.bits} bits`:''}${enc.cf?` (${esc(enc.cf)})`:''}<br>Proibido: ${esc(enc.denied.join(', ')||'nada')}`:'sem cifra'}</td></tr>
-  <tr><th>Revisões</th><td>${R.file.revisions} <span class="mut small">(${esc(R.file.revisionsMethod)})</span>${R.file.redefined?`; ${R.file.redefined} objetos com versões anteriores${R.file.redefinedMethod==='estimativa'?' (estimativa)':''}`:''}</td></tr>
-  <tr><th>Linearizado</th><td>${R.file.linearized?'sim (abre rápido na web)':'não'}</td></tr>
-  <tr><th>Formulário</th><td>${R.forms.present?`${R.forms.total} campos ${esc(Object.entries(R.forms.byType).map(([k,v])=>({Tx:'texto',Btn:'botões',Ch:'escolha',Sig:'assinatura'}[k]||k)+' '+v).join(', '))}${R.forms.xfa?'; inclui XFA':''}${R.forms.docmdp?'; documento certificado (DocMDP)':''}`:'não'}</td></tr>
-  <tr><th>Assinaturas</th><td>${sig.length?sig.map(x=>`${esc(x.field)}: ${x.signed?`${x.kind==='carimbo temporal'?'carimbo temporal':'assinada'}${x.name?' por '+esc(x.name):''}${x.when?', '+esc(fmtD(x.when)):''}${x.subFilter?` (${esc(x.subFilter)})`:''} — ${cov[x.coverage]||'?'}`:'campo vazio'}`).join('<br>')+'<br><span class="mut small">Detetadas, não validadas.</span>':'nenhuma'}</td></tr>
-  <tr><th>Anexos</th><td>${R.attachments.length?R.attachments.map(a=>`${esc(a.name)} (${kb(a.size)})`).join('<br>'):'nenhum'}${R.annots.attachAnnots?`<br>+${R.annots.attachAnnots} em anotações`:''}${R.associated?`<br>+${R.associated} associado(s) (AF)`:''}</td></tr>
-  <tr><th>JavaScript e ações</th><td>${R.scripts.docJs||Object.keys(R.scripts.actions).length?`${R.scripts.docJs} script(s) do documento; ${esc(Object.entries(R.scripts.actions).map(([k,v])=>k+' '+v).join(', '))}${R.scripts.openAction?`; ao abrir: ${esc(R.scripts.openAction)}`:''}`:'nenhum'}</td></tr>
-  <tr><th>Ligações externas</th><td>${R.annots.uris.length?R.annots.uris.slice(0,12).map(esc).join('<br>')+(R.annots.uris.length>12?`<br>+${R.annots.uris.length-12}`:''):'nenhuma'}</td></tr>
-  <tr><th>Camadas</th><td>${R.layers.total?`${R.layers.total} (${R.layers.hidden.length} escondidas${R.layers.hidden.length?': '+esc(R.layers.hidden.join(', ')):''})`:'nenhuma'}</td></tr>
-  <tr><th>Anotações</th><td>${Object.keys(R.annots.bySub).length?esc(Object.entries(R.annots.bySub).map(([k,v])=>k+' '+v).join(', ')):'nenhuma'}</td></tr>
-  <tr><th>Marcadores</th><td>${R.outlines?'sim':'não'}</td></tr></table>
-  <details open><summary>Imagens (${R.images.length}${R.inlineImages?` + ${R.inlineImages} inline`:''})</summary>${R.images.length?`<div class="scroll"><table class="grid"><tr><th>Píxeis</th><th>PPI efetivo</th><th>Cor</th><th>Compressão</th><th>Tamanho</th><th>Pág.</th></tr>
-    ${R.images.map(i=>`<tr><td>${i.w}×${i.h}</td><td class="${i.minPpi>330?'hi':i.minPpi&&i.minPpi<200?'lo':''}">${i.minPpi==null?'?':i.minPpi===i.maxPpi?i.minPpi:i.minPpi+'–'+i.maxPpi}${i.complete===false&&!i.isSMask?' <span class="mut">(parcial)</span>':''}</td><td>${esc(i.cs)}${i.bpc?' '+i.bpc+'b':''}${i.smask?' +α':''}</td><td>${esc(i.filter)}</td><td>${kb(i.bytes)}</td><td>${[...new Set(i.uses.map(u=>u.page+1))].slice(0,6).join(',')||'?'}</td></tr>`).join('')}</table></div>
-    <p class="mut small">PPI efetivo = píxeis da imagem ÷ polegadas que ocupa na página (inclui escala e rotação). "Parcial": a imagem também é usada onde não analisei; nunca é alterada.</p>`:'<p class="mut">Sem imagens.</p>'}</details>
-  <details><summary>Tipos de letra (${R.fonts.length})</summary><div class="scroll"><table class="grid"><tr><th>Nome</th><th>Tipo</th><th>Incorporado</th></tr>${R.fonts.map(f=>`<tr><td>${esc(f.name)}${f.subset?' <span class="mut">(subconjunto)</span>':''}</td><td>${esc(f.type)}</td><td>${f.embedded?'sim':f.standard?'não (padrão)':'<b>não</b>'}</td></tr>`).join('')}</table></div></details>
-  <details><summary>Páginas (${R.pages.length})</summary><div class="scroll"><table class="grid"><tr><th>#</th><th>Tamanho</th><th>Rot.</th><th>Tipo</th><th>Texto</th><th>Recorte</th></tr>${R.pages.slice(0,500).map(p=>`<tr><td>${p.n}</td><td>${esc(p.size)} ${p.orientation[0]}</td><td>${p.rotate}°</td><td>${esc(p.kind)}</td><td>${p.visText}${p.invText?` +${p.invText} inv.`:''}</td><td>${p.cropDiffers?'sim':''}</td></tr>`).join('')}</table></div>
-  <p class="mut small">"Tipo" e "texto" são inferidos do conteúdo das páginas.</p></details>`;
+  const enc=R.encrypted; const sig=R.forms.signatures, cov={whole:'covers the whole file', earlier:'<b>covers an earlier version</b> (saved again afterwards)', malformed:'<b>invalid ByteRange</b>'};
+  return `<h3>Why it is this size</h3>${bar('Images',z.images)}${bar('Fonts',z.fonts)}${bar('Content',z.content)}${bar('Attachments',z.attachments)}${bar('Metadata',z.metadata)}${bar('Other',z.other)}
+  <table class="kv"><tr><th>Encryption and permissions</th><td>${enc?`${esc(enc.filter)} V${enc.v} R${enc.r}${enc.bits?`, ${enc.bits} bits`:''}${enc.cf?` (${esc(enc.cf)})`:''}<br>Not allowed: ${esc(enc.denied.join(', ')||'nothing')}`:'not encrypted'}</td></tr>
+  <tr><th>Revisions</th><td>${R.file.revisions} <span class="mut small">(${esc(R.file.revisionsMethod)})</span>${R.file.redefined?`; ${R.file.redefined} objects with earlier versions${R.file.redefinedMethod==='estimate'?' (estimate)':''}`:''}</td></tr>
+  <tr><th>Linearised</th><td>${R.file.linearized?'yes (opens fast on the web)':'no'}</td></tr>
+  <tr><th>Form</th><td>${R.forms.present?`${R.forms.total} fields ${esc(Object.entries(R.forms.byType).map(([k,v])=>({Tx:'text',Btn:'buttons',Ch:'choice',Sig:'signature'}[k]||k)+' '+v).join(', '))}${R.forms.xfa?'; includes XFA':''}${R.forms.docmdp?'; certified document (DocMDP)':''}`:'no'}</td></tr>
+  <tr><th>Signatures</th><td>${sig.length?sig.map(x=>`${esc(x.field)}: ${x.signed?`${x.kind==='timestamp'?'timestamp':'signed'}${x.name?' by '+esc(x.name):''}${x.when?', '+esc(fmtD(x.when)):''}${x.subFilter?` (${esc(x.subFilter)})`:''} — ${cov[x.coverage]||'?'}`:'empty field'}`).join('<br>')+'<br><span class="mut small">Detected, not validated.</span>':'none'}</td></tr>
+  <tr><th>Attachments</th><td>${R.attachments.length?R.attachments.map(a=>`${esc(a.name)} (${kb(a.size)})`).join('<br>'):'none'}${R.annots.attachAnnots?`<br>+${R.annots.attachAnnots} in annotations`:''}${R.associated?`<br>+${R.associated} associated (AF)`:''}</td></tr>
+  <tr><th>JavaScript and actions</th><td>${R.scripts.docJs||Object.keys(R.scripts.actions).length?`${R.scripts.docJs} document script(s); ${esc(Object.entries(R.scripts.actions).map(([k,v])=>k+' '+v).join(', '))}${R.scripts.openAction?`; on open: ${esc(R.scripts.openAction)}`:''}`:'none'}</td></tr>
+  <tr><th>External links</th><td>${R.annots.uris.length?R.annots.uris.slice(0,12).map(esc).join('<br>')+(R.annots.uris.length>12?`<br>+${R.annots.uris.length-12}`:''):'none'}</td></tr>
+  <tr><th>Layers</th><td>${R.layers.total?`${R.layers.total} (${R.layers.hidden.length} hidden${R.layers.hidden.length?': '+esc(R.layers.hidden.join(', ')):''})`:'none'}</td></tr>
+  <tr><th>Annotations</th><td>${Object.keys(R.annots.bySub).length?esc(Object.entries(R.annots.bySub).map(([k,v])=>k+' '+v).join(', ')):'none'}</td></tr>
+  <tr><th>Bookmarks</th><td>${R.outlines?'yes':'no'}</td></tr></table>
+  <details open><summary>Images (${R.images.length}${R.inlineImages?` + ${R.inlineImages} inline`:''})</summary>${R.images.length?`<div class="scroll"><table class="grid"><tr><th>Pixels</th><th>Effective PPI</th><th>Colour</th><th>Compression</th><th>Size</th><th>Page</th></tr>
+    ${R.images.map(i=>`<tr><td>${i.w}×${i.h}</td><td class="${i.minPpi>330?'hi':i.minPpi&&i.minPpi<200?'lo':''}">${i.minPpi==null?'?':i.minPpi===i.maxPpi?i.minPpi:i.minPpi+'–'+i.maxPpi}${i.complete===false&&!i.isSMask?' <span class="mut">(partial)</span>':''}</td><td>${esc(i.cs)}${i.bpc?' '+i.bpc+'b':''}${i.smask?' +α':''}</td><td>${esc(i.filter)}</td><td>${kb(i.bytes)}</td><td>${[...new Set(i.uses.map(u=>u.page+1))].slice(0,6).join(',')||'?'}</td></tr>`).join('')}</table></div>
+    <p class="mut small">Effective PPI = image pixels ÷ inches it takes up on the page (includes scaling and rotation). "Partial": the image is also used where I did not analyse; it is never changed.</p>`:'<p class="mut">No images.</p>'}</details>
+  <details><summary>Fonts (${R.fonts.length})</summary><div class="scroll"><table class="grid"><tr><th>Name</th><th>Type</th><th>Embedded</th></tr>${R.fonts.map(f=>`<tr><td>${esc(f.name)}${f.subset?' <span class="mut">(subset)</span>':''}</td><td>${esc(f.type)}</td><td>${f.embedded?'yes':f.standard?'no (standard)':'<b>no</b>'}</td></tr>`).join('')}</table></div></details>
+  <details><summary>Pages (${R.pages.length})</summary><div class="scroll"><table class="grid"><tr><th>#</th><th>Size</th><th>Rot.</th><th>Type</th><th>Text</th><th>Crop</th></tr>${R.pages.slice(0,500).map(p=>`<tr><td>${p.n}</td><td>${esc(p.size)} ${p.orientation[0]}</td><td>${p.rotate}°</td><td>${esc(p.kind)}</td><td>${p.visText}${p.invText?` +${p.invText} inv.`:''}</td><td>${p.cropDiffers?'yes':''}</td></tr>`).join('')}</table></div>
+  <p class="mut small">"Type" and "text" are inferred from the page content.</p></details>`;
 }
-const ST = {removed:['✓','removido'], retained:['⚠','ainda presente'], unknown:['?','não verificável']};
+const ST = {removed:['✓','removed'], retained:['⚠','still present'], unknown:['?','cannot be checked']};
 function tabPriv(R){
   const pr = R.privacy, P=IS.priv;
-  return `${scopeNote()}<h3>O que este ficheiro revela</h3>${pr.length?`<ul class="plain">${pr.map(p=>`<li><b>${esc(p.text)}</b> ${conf(p.k)}${p.values.length?`<br><span class="mut small">${p.values.slice(0,8).map(esc).join(' · ')}${p.values.length>8?' …':''}</span>`:''}</li>`).join('')}</ul>`:'<p>Não encontrei metadados pessoais.</p>'}
-  <p class="note">Remover metadados não é o mesmo que apagar conteúdo das páginas, nem torna o ficheiro anónimo: só tira as categorias escolhidas e diz o que não conseguiu confirmar. Para esconder texto visível usa a ferramenta Tapar e "Apagar de verdade". Extrair páginas deixa de fora as outras páginas e o que só elas usavam, mas também não é uma limpeza de dados.</p>
-  ${locked() ? lockedMsg() : `<h3>Limpar metadados</h3>
-  <label class="chk"><input type="checkbox" id="pInfo" checked> Autor, título, programas e datas (Info) e identificador do ficheiro</label>
-  <label class="chk"><input type="checkbox" id="pXmp" checked> Metadados XMP (incluindo dentro de imagens e páginas)</label>
-  <label class="chk"><input type="checkbox" id="pPriv" checked> Dados privados de aplicações</label>
-  <p class="mut small">O ficheiro é sempre reescrito por inteiro: revisões anteriores e objetos sem uso não são copiados.</p>
-  <h3>Remover conteúdo <span class="mut small">(altera o documento)</span></h3>
-  <label class="chk"><input type="checkbox" id="pCom"> Comentários e anotações</label>
-  <label class="chk"><input type="checkbox" id="pAtt"> Anexos e média incorporada</label>
-  <label class="chk"><input type="checkbox" id="pJs"> JavaScript e ações automáticas (também cálculos de formulários)</label>
-  <label class="chk"><input type="checkbox" id="pLnk"> Ligações para a internet</label>
-  ${P?`<h3>Feito</h3><ul class="plain">${P.done.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
-    <h3>Verificado no ficheiro novo</h3><ul class="plain">${P.residual.map(r=>`<li class="${r.status==='removed'?'':'lv-warn'}"><b>${ST[r.status][0]} ${esc(r.text)}: ${ST[r.status][1]}</b>${r.found.length?`<br><span class="small">${r.found.map(esc).join('<br>')}</span>`:''}${r.note?`<br><span class="mut small">${esc(r.note)}</span>`:''}</li>`).join('')}</ul>
-    <p class="mut small">${P.residual.some(r=>r.status!=='removed') ? 'Limpeza parcial: vê os pontos assinalados antes de partilhar.' : 'As categorias escolhidas não foram encontradas na cópia. Isto não garante que o texto das páginas não tenha dados pessoais.'}</p>
-    <div class="acts"><button class="save" data-act="savepriv">Guardar cópia sem estes dados (${kb(P.bytes.length)})</button></div>`:''}`}`;
+  return `${scopeNote()}<h3>What this file reveals</h3>${pr.length?`<ul class="plain">${pr.map(p=>`<li><b>${esc(p.text)}</b> ${conf(p.k)}${p.values.length?`<br><span class="mut small">${p.values.slice(0,8).map(esc).join(' · ')}${p.values.length>8?' …':''}</span>`:''}</li>`).join('')}</ul>`:'<p>I found no personal metadata.</p>'}
+  <p class="note">Removing metadata is not the same as deleting page content, and it does not make the file anonymous: it only removes the chosen categories and tells you what it could not confirm. To hide visible text use the Redact tool and "Remove for good". Extracting pages leaves out the other pages and whatever only they used, but that is not data cleaning either.</p>
+  ${locked() ? lockedMsg() : `<h3>Clean metadata</h3>
+  <label class="chk"><input type="checkbox" id="pInfo" checked> Author, title, programs and dates (Info) and the file identifier</label>
+  <label class="chk"><input type="checkbox" id="pXmp" checked> XMP metadata (including inside images and pages)</label>
+  <label class="chk"><input type="checkbox" id="pPriv" checked> Private application data</label>
+  <p class="mut small">The file is always rewritten in full: earlier revisions and unused objects are not copied.</p>
+  <h3>Remove content <span class="mut small">(changes the document)</span></h3>
+  <label class="chk"><input type="checkbox" id="pCom"> Comments and annotations</label>
+  <label class="chk"><input type="checkbox" id="pAtt"> Attachments and embedded media</label>
+  <label class="chk"><input type="checkbox" id="pJs"> JavaScript and automatic actions (form calculations too)</label>
+  <label class="chk"><input type="checkbox" id="pLnk"> Links to the internet</label>
+  ${P?`<h3>Done</h3><ul class="plain">${P.done.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
+    <h3>Checked in the new file</h3><ul class="plain">${P.residual.map(r=>`<li class="${r.status==='removed'?'':'lv-warn'}"><b>${ST[r.status][0]} ${esc(r.text)}: ${ST[r.status][1]}</b>${r.found.length?`<br><span class="small">${r.found.map(esc).join('<br>')}</span>`:''}${r.note?`<br><span class="mut small">${esc(r.note)}</span>`:''}</li>`).join('')}</ul>
+    <p class="mut small">${P.residual.some(r=>r.status!=='removed') ? 'Partial cleaning: check the flagged items before sharing.' : 'The chosen categories were not found in the copy. This does not guarantee that the page text has no personal data.'}</p>
+    <div class="acts"><button class="save" data-act="savepriv">Save copy without this data (${kb(P.bytes.length)})</button></div>`:''}`}`;
 }
 function tabOpt(R){
   if (locked()) return lockedMsg();
   const o = IS.o || (IS.o = {preset:'standard', ppi:300, print:'orig', pw:210, ph:297, strength:'gentle', ops:{}});
-  const pres=[['screen','Ecrã','150 PPI · leitura digital'],['standard','Impressão normal','300 PPI · contratos, faturas, cartas'],['high','Alta qualidade','400 PPI · letra pequena, detalhe'],['archival','Arquivo','600 PPI · manuscritos finos, desenhos'],['custom','Personalizado','escolhe os PPI'],['lossless','Sem perdas','nenhuma imagem é descodificada nem alterada']];
-  const ops=[['shadows','Remover sombras'],['illumination','Corrigir iluminação irregular'],['whiten','Branquear o fundo do papel'],['speckles','Remover pontos isolados'],['contrast','Reforçar contraste do texto'],['deskew','Endireitar páginas tortas'],['borders','Remover bordas escuras'],['grey','Converter para cinzento'],['bw','Preto e branco (limiar adaptativo)']];
+  const pres=[['screen','Screen','150 PPI · on-screen reading'],['standard','Normal print','300 PPI · contracts, invoices, letters'],['high','High quality','400 PPI · small print, detail'],['archival','Archive','600 PPI · fine handwriting, drawings'],['custom','Custom','choose the PPI'],['lossless','Lossless','no image is decoded or changed']];
+  const ops=[['shadows','Remove shadows'],['illumination','Fix uneven lighting'],['whiten','Whiten the paper background'],['speckles','Remove isolated specks'],['contrast','Boost text contrast'],['deskew','Straighten crooked pages'],['borders','Remove dark borders'],['grey','Convert to greyscale'],['bw','Black and white (adaptive threshold)']];
   const scans = R.summary.scans, ll = o.preset==='lossless';
-  return `${scopeNote()}<p class="mut small">O resultado é sempre um ficheiro novo; o original fica igual.</p>
-  <h3>Qualidade</h3><div class="opts">${pres.map(([k,t,d])=>`<button class="choice ${o.preset===k?'rec':''}" data-preset="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
-  ${o.preset==='custom'?`<label class="fld">PPI pretendidos (50–1200)<input id="oPpi" type="number" inputmode="numeric" min="50" max="1200" value="${o.ppi}"></label>`:''}
-  ${ll ? '<p class="note">Sem perdas: só junta objetos idênticos, remove o que não é usado e comprime o que estava sem compressão. Nenhum píxel muda.</p>' : `
-  <h3>Tamanho de impressão</h3><label class="fld"><select id="oPrint">${[['orig','Tamanho atual das páginas'],['A5','A5'],['A4','A4'],['A3','A3'],['A2','A2'],['Letter','Letter'],['Legal','Legal'],['custom','Personalizado (mm)']].map(([k,t])=>`<option value="${k}" ${o.print===k?'selected':''}>${t}</option>`).join('')}</select></label>
-  ${o.print==='custom'?`<div class="row2"><label class="fld">Largura (mm)<input id="oPw" type="number" min="20" max="2000" value="${o.pw}"></label><label class="fld">Altura (mm)<input id="oPh" type="number" min="20" max="2000" value="${o.ph}"></label></div>`:''}
-  <p class="mut small">Serve para calcular a resolução necessária; as páginas não são redimensionadas.</p>
-  <details ${scans?'open':''}><summary>Limpar digitalizações ${scans?`(${scans} página${scans>1?'s':''} digitalizada${scans>1?'s':''})`:'(não detetei páginas digitalizadas)'}</summary>
-    <div class="seg" id="oStr">${[['gentle','Suave'],['balanced','Equilibrado'],['aggressive','Forte']].map(([k,t])=>`<button data-str="${k}" class="${o.strength===k?'on':''}">${t}</button>`).join('')}</div>
+  return `${scopeNote()}<p class="mut small">The result is always a new file; the original stays the same.</p>
+  <h3>Quality</h3><div class="opts">${pres.map(([k,t,d])=>`<button class="choice ${o.preset===k?'rec':''}" data-preset="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
+  ${o.preset==='custom'?`<label class="fld">Target PPI (50–1200)<input id="oPpi" type="number" inputmode="numeric" min="50" max="1200" value="${o.ppi}"></label>`:''}
+  ${ll ? '<p class="note">Lossless: only merges identical objects, removes what is unused and compresses what was uncompressed. No pixel changes.</p>' : `
+  <h3>Print size</h3><label class="fld"><select id="oPrint">${[['orig','Current page size'],['A5','A5'],['A4','A4'],['A3','A3'],['A2','A2'],['Letter','Letter'],['Legal','Legal'],['custom','Custom (mm)']].map(([k,t])=>`<option value="${k}" ${o.print===k?'selected':''}>${t}</option>`).join('')}</select></label>
+  ${o.print==='custom'?`<div class="row2"><label class="fld">Width (mm)<input id="oPw" type="number" min="20" max="2000" value="${o.pw}"></label><label class="fld">Height (mm)<input id="oPh" type="number" min="20" max="2000" value="${o.ph}"></label></div>`:''}
+  <p class="mut small">Used to work out the resolution needed; the pages are not resized.</p>
+  <details ${scans?'open':''}><summary>Clean up scans ${scans?`(${scans} scanned page${scans>1?'s':''})`:'(no scanned pages detected)'}</summary>
+    <div class="seg" id="oStr">${[['gentle','Gentle'],['balanced','Balanced'],['aggressive','Strong']].map(([k,t])=>`<button data-str="${k}" class="${o.strength===k?'on':''}">${t}</button>`).join('')}</div>
     ${ops.map(([k,t])=>`<label class="chk"><input type="checkbox" data-op="${k}" ${o.ops[k]?'checked':''}> ${t}</label>`).join('')}
-    <p class="mut small">Assinaturas, carimbos, lápis e emendas coloridas são conteúdo: o modo Suave foi pensado para os manter. Só se converte para preto e branco se escolheres essa opção. Endireitar só é feito em páginas digitalizadas sem anotações nem texto visível.</p>
+    <p class="mut small">Signatures, stamps, pencil and coloured corrections are content: Gentle mode is designed to keep them. Conversion to black and white only happens if you choose that option. Straightening is only done on scanned pages with no annotations or visible text.</p>
     <div id="oPrev">${IS.prev?prevHtml():''}</div></details>`}`;
 }
-function prevHtml(){ const p=IS.prev; const sel = p.pages?.length > 1 ? `<label class="fld">Página<select id="oPrevPg">${p.pages.map(i=>`<option value="${i}" ${i===p.page?'selected':''}>${i+1}</option>`).join('')}</select></label>` : '';
-  if (p.none) return sel+'<p class="mut">Esta página não tem uma imagem digitalizada.</p>'; if (p.skip) return sel+`<p class="mut">${esc(p.skip)}</p>`;
-  return `${sel}<p class="small">Página ${p.page+1} · ${p.ppi} PPI · ${esc((p.rep.ops||[]).join('; '))}</p><p class="mut small">Pré-visualização aproximada, a resolução reduzida; a cópia final é processada à resolução escolhida.</p>${(p.rep.warnings||[]).map(w=>`<p class="note">${esc(w)}</p>`).join('')}
-  <div class="ba"><figure><figcaption>Antes</figcaption><div class="zoom"><img src="${p.urls[0]}" alt="Antes"></div></figure><figure><figcaption>Depois</figcaption><div class="zoom"><img src="${p.urls[1]}" alt="Depois"></div></figure></div>
-  <label class="fld">Ampliação<input type="range" id="oZoom" min="1" max="5" step="0.5" value="${p.zoom||1}"></label>`; }
+function prevHtml(){ const p=IS.prev; const sel = p.pages?.length > 1 ? `<label class="fld">Page<select id="oPrevPg">${p.pages.map(i=>`<option value="${i}" ${i===p.page?'selected':''}>${i+1}</option>`).join('')}</select></label>` : '';
+  if (p.none) return sel+'<p class="mut">This page has no scanned image.</p>'; if (p.skip) return sel+`<p class="mut">${esc(p.skip)}</p>`;
+  return `${sel}<p class="small">Page ${p.page+1} · ${p.ppi} PPI · ${esc((p.rep.ops||[]).join('; '))}</p><p class="mut small">Approximate preview at reduced resolution; the final copy is processed at the chosen resolution.</p>${(p.rep.warnings||[]).map(w=>`<p class="note">${esc(w)}</p>`).join('')}
+  <div class="ba"><figure><figcaption>Before</figcaption><div class="zoom"><img src="${p.urls[0]}" alt="Before"></div></figure><figure><figcaption>After</figcaption><div class="zoom"><img src="${p.urls[1]}" alt="After"></div></figure></div>
+  <label class="fld">Zoom<input type="range" id="oZoom" min="1" max="5" step="0.5" value="${p.zoom||1}"></label>`; }
 function tabRes(R){
   const s=IS.opt.stats, pct=(s.reduction*100), good=s.reduction>0.01;
-  return `${scopeNote()}<div class="kpis"><div><b>${kb(s.original)}</b><span>original</span></div><div><b>${kb(s.optimised)}</b><span>otimizado</span></div><div class="${good?'ok':'bad'}"><b>${pct>=0?'−':'+'}${Math.abs(pct).toFixed(1).replace('.',',')}%</b><span>${good?'redução':'sem ganho'}</span></div></div>
+  return `${scopeNote()}<div class="kpis"><div><b>${kb(s.original)}</b><span>original</span></div><div><b>${kb(s.optimised)}</b><span>optimised</span></div><div class="${good?'ok':'bad'}"><b>${pct>=0?'−':'+'}${Math.abs(pct).toFixed(1)}%</b><span>${good?'smaller':'no gain'}</span></div></div>
   ${s.warnings.map(w=>`<p class="note">${esc(w)}</p>`).join('')}
-  <table class="kv"><tr><th>Impressão</th><td>${Array.isArray(s.print)?s.print.join(' × ')+' mm':s.print==='orig'?'tamanho atual':esc(s.print)}</td></tr><tr><th>Resolução alvo</th><td>${s.target?s.target+' PPI':'sem perdas'}</td></tr>
-  <tr><th>Resolução efetiva (medida na cópia)</th><td>${s.effMin==null?'—':s.effMin===s.effMax?s.effMin+' PPI':`${s.effMin}–${s.effMax} PPI`}</td></tr><tr><th>Imagens otimizadas</th><td>${s.images} de ${s.imagesTotal}</td></tr>
-  <tr><th>Tempo</th><td>${(s.ms/1000).toFixed(1).replace('.',',')} s</td></tr></table>
-  <h3>Verificado na cópia</h3><ul class="plain">${(s.verify||[]).map(v=>`<li class="${v.ok?'':'lv-warn'}">${v.ok?'✓':'⚠'} ${esc(v.what)}: ${v.ok?'igual ao original':'diferente'}${v.note?` <span class="mut small">(${esc(v.note)})</span>`:''}</li>`).join('')}</ul>
-  <h3>Operações</h3><ul class="plain">${(s.ops.length?s.ops:['nenhuma']).map(o=>`<li>${esc(o)}</li>`).join('')}</ul>
-  ${s.changed.length?`<details><summary>Imagens alteradas (${s.changed.length})</summary><ul class="plain small">${s.changed.map(c=>`<li>${c.from} → ${c.to}, ${esc(c.how)}</li>`).join('')}</ul></details>`:''}
-  ${s.skipped.length?`<details><summary>Imagens mantidas (${s.skipped.length})</summary><ul class="plain small">${s.skipped.map(k=>`<li>${esc(k.why)}</li>`).join('')}</ul></details>`:''}
-  <h3>Comparar à escala de impressão</h3><p class="mut small">Toca na página para escolher a zona. Cada quadrado mostra 15 × 15 mm do papel impresso, ampliados. A resolução escolhida é um alvo, não uma garantia de qualidade.</p>
-  <label class="fld">Página<select id="rPage">${Array.from({length:s.pages},(_,i)=>`<option value="${i}" ${i===(IS.opt.page||0)?'selected':''}>${i+1}${s.changed.some(c=>c.page===i)?' (alterada)':''}</option>`).join('')}</select></label>
-  <canvas id="rThumb" class="thumbc"></canvas><p id="rErr" class="note" hidden>Não consegui desenhar esta comparação.</p><div class="ba"><figure><figcaption>Original</figcaption><canvas id="rA"></canvas></figure><figure><figcaption>Otimizado</figcaption><canvas id="rB"></canvas></figure></div>`;
+  <table class="kv"><tr><th>Print</th><td>${Array.isArray(s.print)?s.print.join(' × ')+' mm':s.print==='orig'?'current size':esc(s.print)}</td></tr><tr><th>Target resolution</th><td>${s.target?s.target+' PPI':'lossless'}</td></tr>
+  <tr><th>Effective resolution (measured in the copy)</th><td>${s.effMin==null?'—':s.effMin===s.effMax?s.effMin+' PPI':`${s.effMin}–${s.effMax} PPI`}</td></tr><tr><th>Images optimised</th><td>${s.images} of ${s.imagesTotal}</td></tr>
+  <tr><th>Time</th><td>${(s.ms/1000).toFixed(1)} s</td></tr></table>
+  <h3>Checked in the copy</h3><ul class="plain">${(s.verify||[]).map(v=>`<li class="${v.ok?'':'lv-warn'}">${v.ok?'✓':'⚠'} ${esc(v.what)}: ${v.ok?'same as the original':'different'}${v.note?` <span class="mut small">(${esc(v.note)})</span>`:''}</li>`).join('')}</ul>
+  <h3>Operations</h3><ul class="plain">${(s.ops.length?s.ops:['none']).map(o=>`<li>${esc(o)}</li>`).join('')}</ul>
+  ${s.changed.length?`<details><summary>Images changed (${s.changed.length})</summary><ul class="plain small">${s.changed.map(c=>`<li>${c.from} → ${c.to}, ${esc(c.how)}</li>`).join('')}</ul></details>`:''}
+  ${s.skipped.length?`<details><summary>Images kept (${s.skipped.length})</summary><ul class="plain small">${s.skipped.map(k=>`<li>${esc(k.why)}</li>`).join('')}</ul></details>`:''}
+  <h3>Compare at print scale</h3><p class="mut small">Tap the page to choose the area. Each square shows 15 × 15 mm of the printed paper, enlarged. The chosen resolution is a target, not a guarantee of quality.</p>
+  <label class="fld">Page<select id="rPage">${Array.from({length:s.pages},(_,i)=>`<option value="${i}" ${i===(IS.opt.page||0)?'selected':''}>${i+1}${s.changed.some(c=>c.page===i)?' (changed)':''}</option>`).join('')}</select></label>
+  <canvas id="rThumb" class="thumbc"></canvas><p id="rErr" class="note" hidden>Could not draw this comparison.</p><div class="ba"><figure><figcaption>Original</figcaption><canvas id="rA"></canvas></figure><figure><figcaption>Optimised</figcaption><canvas id="rB"></canvas></figure></div>`;
 }
 function wire(){
   const B=$('inBody');
@@ -1687,72 +1687,72 @@ function wire(){
   $('inFoot').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
 }
 const isSigned = () => IS.R?.forms.signatures.some(s=>s.signed) || IS.src?.signedAny;
-async function signedOk(what){ if (!isSigned()) return true; return (await ask('PDF com assinatura digital', `${what} cria uma versão em que a assinatura digital deixa de ser válida${IS.src.scope==='current' && S.srcs.length>1 ? ' (pelo menos um dos ficheiros juntos está assinado)' : ''}.`, [['Continuar na mesma','',false]]))===0; }
+async function signedOk(what){ if (!isSigned()) return true; return (await ask('Digitally signed PDF', `${what} creates a version in which the digital signature is no longer valid${IS.src.scope==='current' && S.srcs.length>1 ? ' (at least one of the merged files is signed)' : ''}.`, [['Continue anyway','',false]]))===0; }
 async function act(a, arg){
   const tok = IS.tok;
   if (a==='md'){
     if (IS.src.scope==='source' && IS.src.covers){
-      const k=await ask('Relatório do ficheiro ORIGINAL', 'Este relatório descreve o ficheiro tal como foi aberto, antes de tapares texto: pode incluir títulos, autores e outros dados que tapaste. Para um relatório da cópia segura, inspeciona o "Documento atual".', [['Exportar o relatório do original','',false]]);
-      if (k!==0 || !alive(tok)) return; return saveOut(base()+'-ORIGINAL-relatorio.md', new TextEncoder().encode(PDFTools.report(IS.R)), 'text/markdown'); }
-    const k=await ask('Exportar relatório', 'O relatório pode conter informação confidencial: nomes, títulos, ligações e a estrutura do documento.', [['Exportar na mesma','',true]]); if (k!==0 || !alive(tok)) return;
-    return saveOut(base()+'-relatorio.md', new TextEncoder().encode(PDFTools.report(IS.R)), 'text/markdown'); }
+      const k=await ask('Report of the ORIGINAL file', 'This report describes the file as it was opened, before you redacted text: it may include titles, authors and other data you redacted. For a report of the safe copy, inspect the "Current document".', [['Export the original\'s report','',false]]);
+      if (k!==0 || !alive(tok)) return; return saveOut(base()+'-ORIGINAL-report.md', new TextEncoder().encode(PDFTools.report(IS.R)), 'text/markdown'); }
+    const k=await ask('Export report', 'The report may contain confidential information: names, titles, links and the structure of the document.', [['Export anyway','',true]]); if (k!==0 || !alive(tok)) return;
+    return saveOut(base()+'-report.md', new TextEncoder().encode(PDFTools.report(IS.R)), 'text/markdown'); }
   if (a==='mdopt'){ // report of the optimised copy itself (re-analysed), never of the input
-    const k=await ask('Relatório da cópia otimizada', 'Descreve o ficheiro novo. Pode conter informação confidencial que exista nessa cópia.', [['Exportar','',true]]); if (k!==0 || !alive(tok)) return;
-    prog(true, 'A analisar a cópia…'); try { const r=(await runTool('inspect', IS.opt.bytes, {name:base()+'-otimizado.pdf'})).report; if (!alive(tok)) return;
-      return saveOut(base()+'-otimizado-relatorio.md', new TextEncoder().encode(PDFTools.report(r, IS.opt.stats)), 'text/markdown'); }
-    catch(e){ if (alive(tok) && !e.cancelled) info('Não consegui analisar a cópia', e.user||''); } finally { if (alive(tok)) prog(false); } return; }
+    const k=await ask('Report of the optimised copy', 'Describes the new file. It may contain confidential information present in that copy.', [['Export','',true]]); if (k!==0 || !alive(tok)) return;
+    prog(true, 'Analysing the copy…'); try { const r=(await runTool('inspect', IS.opt.bytes, {name:base()+'-optimised.pdf'})).report; if (!alive(tok)) return;
+      return saveOut(base()+'-optimised-report.md', new TextEncoder().encode(PDFTools.report(r, IS.opt.stats)), 'text/markdown'); }
+    catch(e){ if (alive(tok) && !e.cancelled) info('Could not analyse the copy', e.user||''); } finally { if (alive(tok)) prog(false); } return; }
   if (a==='meta'){ const e={title:$('mTitle').value.trim(), author:$('mAuthor').value.trim(), subject:$('mSubject').value.trim(), keywords:$('mKeywords').value.trim()};
     const I=IS.R.info, changed={}; for (const [k,key] of [['title','Title'],['author','Author'],['subject','Subject'],['keywords','Keywords']]) if ((e[k]||'') !== ((S.meta&&k in S.meta ? S.meta[k] : I[key])||'')) changed[k]=e[k];
-    if (!Object.keys(changed).length) return toast('Nada mudou');
-    if (IS.src.scope!=='current' || IS.src.epoch!==epoch) return info('O documento mudou', 'Fecha e volta a abrir o inspetor.');
-    if (!(await signedOk('Alterar os metadados'))) return;
+    if (!Object.keys(changed).length) return toast('Nothing changed');
+    if (IS.src.scope!=='current' || IS.src.epoch!==epoch) return info('The document changed', 'Close and reopen the inspector.');
+    if (!(await signedOk('Changing the metadata'))) return;
     const xs = await PDFTools.xmpStatus(S.srcs[0].bytes); if (!alive(tok)) return;
-    if (xs==='unsupported' && (await ask('XMP não editável', 'O XMP deste PDF está num formato que não sei alterar com segurança. Só o dicionário Info muda, e os dois ficam diferentes.', [['Alterar só o Info','',false]]))!==0) return;
+    if (xs==='unsupported' && (await ask('XMP cannot be edited', 'This PDF\'s XMP is in a format I cannot change safely. Only the Info dictionary changes, and the two will differ.', [['Change only Info','',false]]))!==0) return;
     if (!alive(tok)) return;
-    snap(); S.meta={...(S.meta||{}), ...changed}; toast('Metadados alterados. Carrega em Guardar para os gravar.'); return; }
-  if (a==='prev'){ const o=IS.o; if (!Object.values(o.ops).some(Boolean)) return toast('Escolhe pelo menos uma operação de limpeza');
+    snap(); S.meta={...(S.meta||{}), ...changed}; toast('Metadata changed. Tap Save to keep it.'); return; }
+  if (a==='prev'){ const o=IS.o; if (!Object.values(o.ops).some(Boolean)) return toast('Choose at least one cleaning operation');
     const pg = arg ?? IS.prev?.page ?? (IS.R.pages.find(p=>p.scanImages===1)?.n ?? 1)-1;
-    return exclusive('tools', async () => { prog(true,'A preparar a pré-visualização…');
+    return exclusive('tools', async () => { prog(true,'Preparing the preview…');
       try { if (!(await freshSession(tok))) return; const r=await runTool('preview', IS.src.bytes, {page:pg, clean:{ops:o.ops, strength:o.strength}}); if (!alive(tok)) return;
         IS.prev?.urls?.forEach(u=>URL.revokeObjectURL(u));
         IS.prev = r.none||r.skip ? {...r, page:pg} : {...r, page:pg, urls:[URL.createObjectURL(new Blob([r.before],{type:'image/jpeg'})), URL.createObjectURL(new Blob([r.after],{type:'image/jpeg'}))]};
         render(); $('oPrev')?.scrollIntoView({block:'start'}); }
-      catch(e){ if (alive(tok) && !e.cancelled) info('Pré-visualização falhou', e.user||'Não consegui processar esta página.'); }
+      catch(e){ if (alive(tok) && !e.cancelled) info('Preview failed', e.user||'Could not process this page.'); }
       finally { if (alive(tok)) prog(false); } }); }
   if (a==='opt'){ const o=IS.o, ll=o.preset==='lossless', opts={preset:o.preset, ppi:o.ppi, print:o.print==='custom' ? [o.pw,o.ph] : o.print, clean:!ll && Object.values(o.ops).some(Boolean) ? {ops:o.ops, strength:o.strength} : null};
-    if (o.preset==='custom' && !(o.ppi>=50 && o.ppi<=1200)) return info('Valor inválido', 'Os PPI têm de estar entre 50 e 1200.');
-    if (o.print==='custom' && ![o.pw,o.ph].every(v=>v>=20 && v<=2000)) return info('Valor inválido', 'Largura e altura entre 20 e 2000 mm.');
+    if (o.preset==='custom' && !(o.ppi>=50 && o.ppi<=1200)) return info('Invalid value', 'PPI must be between 50 and 1200.');
+    if (o.print==='custom' && ![o.pw,o.ph].every(v=>v>=20 && v<=2000)) return info('Invalid value', 'Width and height between 20 and 2000 mm.');
     if (!(await signedOk('Otimizar')) || !alive(tok)) return;
-    return exclusive('tools', async () => { prog(true,'A preparar…');
+    return exclusive('tools', async () => { prog(true,'Preparing…');
       try { if (!(await freshSession(tok))) return; const input=IS.src.bytes; const r=await runTool('optimise', input, opts, p=>alive(tok) && prog(true, p.msg, p.total ? p.done/p.total : null)); if (!alive(tok)) return;
         IS.opt?.docsP?.then(ds=>ds.forEach(d=>d.destroy?.())).catch(()=>{}); IS.opt={bytes:r.bytes, stats:r.stats, input, name:base(), page:r.stats.changed[0]?.page||0, fx:.5, fy:.35}; IS.tab='res'; render(); }
-      catch(e){ if (!alive(tok) || e.cancelled) return; info('Não consegui otimizar', e.user || 'Algo neste ficheiro impediu a otimização. O original não foi alterado.'); }
+      catch(e){ if (!alive(tok) || e.cancelled) return; info('Could not optimise', e.user || 'Something in this file prevented optimisation. The original was not changed.'); }
       finally { if (alive(tok)) prog(false); } }); }
-  if (a==='saveopt'){ if (!(await toolOutputOk(IS.opt, 'equal', tok))) return; return saveOut(IS.opt.name+'-otimizado.pdf', IS.opt.bytes); }
-  if (a==='edit'){ if (!(await toolOutputOk(IS.opt, 'equal', tok))) return; const b=IS.opt.bytes, n=IS.opt.name+'-otimizado.pdf'; if (!(await okToReplace()) || !alive(tok)) return; closeInspector();
-    return exclusive('open', async()=>{ busy(true); try { await addPdf(b, n, true); S.fresh=true; S.rev++; toast('Aberto. Podes agora reconhecer texto (OCR) ou continuar a editar.'); } catch(e){ info('Não consegui abrir', openErr(e)); } }); }
+  if (a==='saveopt'){ if (!(await toolOutputOk(IS.opt, 'equal', tok))) return; return saveOut(IS.opt.name+'-optimised.pdf', IS.opt.bytes); }
+  if (a==='edit'){ if (!(await toolOutputOk(IS.opt, 'equal', tok))) return; const b=IS.opt.bytes, n=IS.opt.name+'-optimised.pdf'; if (!(await okToReplace()) || !alive(tok)) return; closeInspector();
+    return exclusive('open', async()=>{ busy(true); try { await addPdf(b, n, true); S.fresh=true; S.rev++; toast('Opened. You can now recognise text (OCR) or keep editing.'); } catch(e){ info('Could not open', openErr(e)); } }); }
   if (a==='priv'){ const sel={info:$('pInfo').checked, xmp:$('pXmp').checked, private:$('pPriv').checked, comments:$('pCom').checked, attachments:$('pAtt').checked, scripts:$('pJs').checked, links:$('pLnk').checked};
-    if (!Object.values(sel).some(Boolean)) return toast('Escolhe o que limpar');
-    if ((sel.comments||sel.attachments||sel.scripts||sel.links) && (await ask('Remover conteúdo?', `Os ${[sel.comments&&'comentários', sel.attachments&&'anexos', sel.scripts&&'scripts e ações (incluindo cálculos de formulários)', sel.links&&'ligações'].filter(Boolean).join(', ')} deixam de existir na cópia.`, [['Remover na cópia','',false]]))!==0) return;
+    if (!Object.values(sel).some(Boolean)) return toast('Choose what to clean');
+    if ((sel.comments||sel.attachments||sel.scripts||sel.links) && (await ask('Remove content?', `The ${[sel.comments&&'comments', sel.attachments&&'attachments', sel.scripts&&'scripts and actions (including form calculations)', sel.links&&'links'].filter(Boolean).join(', ')} will no longer exist in the copy.`, [['Remove in the copy','',false]]))!==0) return;
     if (!(await signedOk('Limpar')) || !alive(tok)) return;
-    return exclusive('tools', async () => { prog(true,'A limpar…');
+    return exclusive('tools', async () => { prog(true,'Cleaning…');
       try { if (!(await freshSession(tok))) return; const r=await runTool('privacy', IS.src.bytes, sel, p=>alive(tok) && prog(true,p.msg)); if (!alive(tok)) return;
         IS.priv={bytes:r.bytes, done:r.done, residual:r.residual, input:IS.src.bytes, name:base()}; render(); $('inBody').scrollTop=1e6; }
-      catch(e){ if (alive(tok) && !e.cancelled) info('Não consegui limpar', e.user||'Algo neste ficheiro impediu a limpeza. O original não foi alterado.'); }
+      catch(e){ if (alive(tok) && !e.cancelled) info('Could not clean', e.user||'Something in this file prevented cleaning. The original was not changed.'); }
       finally { if (alive(tok)) prog(false); } }); }
-  if (a==='savepriv'){ if (!(await toolOutputOk(IS.priv, 'equal', tok, true))) return; return saveOut(IS.priv.name+'-limpo.pdf', IS.priv.bytes); }
+  if (a==='savepriv'){ if (!(await toolOutputOk(IS.priv, 'equal', tok, true))) return; return saveOut(IS.priv.name+'-clean.pdf', IS.priv.bytes); }
 }
 // An inspector result may only leave if it still belongs to the session's copy and passes the independent check
 // (optimised: same pages, same text; cleaned: same pages, no text that wasn't there; privacy failures always block)
 async function toolOutputOk(res, policy, tok, strict){
-  if (!res || res.input !== IS.src?.bytes){ info('Resultado desatualizado', 'O documento mudou depois deste resultado. Faz a operação outra vez.'); return false; }
+  if (!res || res.input !== IS.src?.bytes){ info('Out-of-date result', 'The document changed after this result. Run the operation again.'); return false; }
   if (res.check) return res.check.ok || res.check.override;
-  return exclusive('tools', async () => { prog(true, 'A verificar a cópia com outro motor…');
+  return exclusive('tools', async () => { prog(true, 'Checking the copy with a second engine…');
     let exp; try { exp = await expectedFromFile(res.input, policy, policy==='equal' && strict); if (!alive(tok)) return false;
       const c = await verifyAgainst(res.bytes, exp.pages, {strict:!!strict, rebuilt:true}); if (!alive(tok)) return false; prog(false);
-      const ok = await verifiedOrAsk(c, 'a cópia'); res.check = {...c, override: ok && !c.ok};
+      const ok = await verifiedOrAsk(c, 'the copy'); res.check = {...c, override: ok && !c.ok};
       if (ok) await revision(strict ? 'privacy' : 'optimise', res.bytes, {epoch, rev:IS.src.rev}, c); return ok; }
-    catch(e){ prog(false); info('Não consegui verificar a cópia', String(e?.message||e)); return false; }
+    catch(e){ prog(false); info('Could not check the copy', String(e?.message||e)); return false; }
     finally { exp?.close(); } }).then(v=>!!v);
 }
 // before/after at print scale: both files rendered with PDF.js at the same physical magnification
@@ -1835,7 +1835,7 @@ if (CAPS.debug) window.sendBin = sendBin;
 window.__dudu = {S, SC, SR, IS, build, transferTest, pdfjs:pdfjsLib, CAPS, verifyOut, verifyAgainst, expectedFromFile, REVS, get measured(){ return V.filter(v=>!v.est).length; }, bench: (...a)=>bench(...a), openUrl: async (url, name) => { const r=await fetch(url); if (!r.ok) throw new Error('fetch'); const b=new Uint8Array(await r.arrayBuffer()); S.savedRev=S.rev; await exclusive('open', ()=>openBytes(b, name)); }, get op(){ return op; }}; // for debugging and tests
 (async () => {
   helv = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-  try { await showSample(); } catch(e){ console.error(e); toast('Erro a iniciar'); }
+  try { await showSample(); } catch(e){ console.error(e); toast('Error while starting'); }
   rw = main.clientWidth; await recoverDraft(); booting=false; readyRes(); AB?.ready?.();
   if (!dl) { try { dl = await window.claude?.use?.('downloads') ?? null; } catch { dl = null; } }
 })();

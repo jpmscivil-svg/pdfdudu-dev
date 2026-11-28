@@ -74,7 +74,7 @@ function streamBytes(ctx, s, maxOut=MAX_INFLATE){
   // read at most maxOut+1 decoded bytes: a stream that would expand further is refused before it is allocated
   let d = f.length ? decodePDFRawStream(s).getBytes(Math.min(maxOut, MAX_INFLATE) + 1) : s.contents;
   if (d.length > Math.min(maxOut, MAX_INFLATE)) throw new Error('too-big');
-  JOB.left -= d.length; if (JOB.left < 0) throw Object.assign(new Error('budget'), {user:'Este PDF exige descomprimir demasiados dados para este telemóvel. Nada foi alterado.'});
+  JOB.left -= d.length; if (JOB.left < 0) throw Object.assign(new Error('budget'), {user:'This PDF needs too much data decompressed for this phone. Nothing was changed.'});
   if (p instanceof PDFDict && ['FlateDecode','Fl','LZWDecode','LZW'].includes(f[f.length-1])) d = unpredict(d, p, ctx);
   return d;
 }
@@ -285,7 +285,7 @@ function xmpFields(x){
 
 // ---------------------------------------------------------------- inspection
 const STD14 = /^(Times|Helvetica|Courier|Symbol|ZapfDingbats)/;
-const PERMS = [[3,'imprimir'],[4,'alterar o documento'],[5,'copiar texto e imagens'],[6,'anotar e preencher'],[9,'preencher formulários'],[10,'extrair para acessibilidade'],[11,'montar (inserir/rodar páginas)'],[12,'imprimir em alta qualidade']];
+const PERMS = [[3,'print'],[4,'change the document'],[5,'copy text and images'],[6,'annotate and fill in'],[9,'fill in forms'],[10,'extract for accessibility'],[11,'assemble (insert/rotate pages)'],[12,'print in high quality']];
 const INFO_KEYS = ['Title','Author','Subject','Keywords','Creator','Producer','CreationDate','ModDate','Trapped'];
 
 async function load(bytes, opts={}){ return PDFDocument.load(bytes, {updateMetadata:false, throwOnInvalidObject:false, ...opts}); }
@@ -304,14 +304,14 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
   R.file.header = (/%PDF-(\d\.\d)/.exec(head)||[])[1] || null;
   R.file.linearized = /\/Linearized/.test(head);
   const chain = xrefChain(bytes);
-  if (chain){ R.file.revisions = Math.max(1, chain - (R.file.linearized && chain > 1 ? 1 : 0)); R.file.revisionsMethod = 'cadeia de referências (/Prev)'; }
-  else { const sx = findAll(bytes, 'startxref'); R.file.revisions = Math.max(1, sx.length - (R.file.linearized ? 1 : 0)); R.file.revisionsMethod = 'estimativa (marcadores no ficheiro)'; }
+  if (chain){ R.file.revisions = Math.max(1, chain - (R.file.linearized && chain > 1 ? 1 : 0)); R.file.revisionsMethod = 'reference chain (/Prev)'; }
+  else { const sx = findAll(bytes, 'startxref'); R.file.revisions = Math.max(1, sx.length - (R.file.linearized ? 1 : 0)); R.file.revisionsMethod = 'estimate (markers in the file)'; }
   R.file.eofs = findAll(bytes, '%%EOF').map(p=>p+5);
   // Objects defined in more than one revision: earlier versions are still inside the file
   if (bytes.length < 80e6){ const s=latin1.decode(bytes); const seen=new Map(); let dup=0;
     for (const m of s.matchAll(/(?:^|[\r\n\s])(\d{1,7})\s+(\d{1,5})\s+obj\b/g)){ const k=m[1]+' '+m[2]; seen.set(k,(seen.get(k)||0)+1); if (seen.get(k)===2) dup++; }
     R.file.redefined = dup; R.file.redefinedMethod = 'estimativa'; }
-  else { R.file.redefined = null; R.limits.push('Ficheiro grande: não verifiquei objetos redefinidos entre revisões.'); }
+  else { R.file.redefined = null; R.limits.push('Large file: I did not check for objects redefined between revisions.'); }
 
   let doc;
   try { doc = await load(bytes); }
@@ -326,7 +326,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
     const P = num(get(ctx,enc,'P')) ?? 0, bit = b => (P >>> (b-1)) & 1;
     R.encrypted = {filter:nm(get(ctx,enc,'Filter')), v:num(get(ctx,enc,'V')), r:num(get(ctx,enc,'R')), bits:num(get(ctx,enc,'Length')) ?? (num(get(ctx,enc,'V'))===1?40:null),
       cf: nm(get(ctx, get(ctx, get(ctx,enc,'CF'), 'StdCF'), 'CFM')), allowed:PERMS.filter(([b])=>bit(b)).map(p=>p[1]), denied:PERMS.filter(([b])=>!bit(b)).map(p=>p[1])};
-    R.limits.push('O PDF está cifrado: o texto dos metadados e o conteúdo das páginas não são legíveis sem a chave, por isso parte deste relatório fica como "desconhecido".');
+    R.limits.push('The PDF is encrypted: the metadata text and page content cannot be read without the key, so part of this report stays "unknown".');
   }
   const catalog = doc.catalog;
   R.file.version = nm(get(ctx, catalog, 'Version')) || R.file.header;
@@ -355,9 +355,9 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
       const type = nm(get(ctx,o,'Type')), sub = nm(get(ctx,o,'Subtype'));
       if (sub==='Image'){
         sizes.images += len;
-        const W=num(get(ctx,o,'Width')), H=num(get(ctx,o,'Height')), cs = get(ctx,o,'ImageMask') ? {name:'máscara 1-bit', comps:1} : colorSpace(ctx, get(ctx,o,'ColorSpace'));
+        const W=num(get(ctx,o,'Width')), H=num(get(ctx,o,'Height')), cs = get(ctx,o,'ImageMask') ? {name:'1-bit mask', comps:1} : colorSpace(ctx, get(ctx,o,'ColorSpace'));
         imgByRef.set(ref.toString(), {ref:ref.toString(), w:W, h:H, bpc:num(get(ctx,o,'BitsPerComponent')) ?? (get(ctx,o,'ImageMask')?1:null), cs:cs.name, comps:cs.comps,
-          filter:filters(ctx,o).join('+') || 'sem compressão', bytes:len, smask:!!get(ctx,o,'SMask'), mask:!!get(ctx,o,'ImageMask'), uses:[], isSMask:false});
+          filter:filters(ctx,o).join('+') || 'uncompressed', bytes:len, smask:!!get(ctx,o,'SMask'), mask:!!get(ctx,o,'ImageMask'), uses:[], isSMask:false});
       }
       else if (type==='EmbeddedFile') sizes.attachments += len;
       else if (type==='Metadata'){ sizes.metadata += len; }
@@ -379,7 +379,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
   let inline = 0, interpErr = 0; const interpreted = new Set(), failedPages = new Set(), holdersRead = new Set(), uncertainPages = new Set();
   const annots = {bySub:{}, comments:0, authors:new Set(), uris:new Set(), internal:0, attach:0, widgets:0};
   for (const [pi, page] of pages.entries()){
-    if (pi % 10 === 0) progress({done:pi, total:P, msg:`A analisar página ${pi+1} de ${P}`});
+    if (pi % 10 === 0) progress({done:pi, total:P, msg:`Analysing page ${pi+1} of ${P}`});
     const node = page.node;
     const mb = box(ctx, inherited(ctx, node, 'MediaBox')) || [0,0,612,792];
     const cb = box(ctx, inherited(ctx, node, 'CropBox')) || mb;
@@ -405,8 +405,8 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
       im.uses.push(use); pimgs.push(im.ref); imgCover = Math.max(imgCover, use.cover);
     }
     for (const u of out.inline){ if (u.W && u.H) pimgs.push('inline'); imgCover = Math.max(imgCover, u.area/Math.max(pageArea,1)); }
-    const kind = R.encrypted ? 'desconhecido' : (imgCover >= .7 && out.vis < 20) ? (out.inv >= 20 ? 'digitalizada + OCR' : 'digitalizada') :
-      (out.vis >= 20 ? (imgCover >= .7 ? 'mista' : 'digital') : (out.paint ? 'digital (só desenho)' : imgCover>0 ? 'imagem' : 'vazia'));
+    const kind = R.encrypted ? 'unknown' : (imgCover >= .7 && out.vis < 20) ? (out.inv >= 20 ? 'scanned + OCR' : 'scanned') :
+      (out.vis >= 20 ? (imgCover >= .7 ? 'mixed' : 'digital') : (out.paint ? 'digital (drawing only)' : imgCover>0 ? 'image' : 'empty'));
     // annotations
     const al = arr(get(ctx, node, 'Annots')) || []; const pa = {};
     for (const ar of al){ const a = lk(ctx, ar); if (!(a instanceof PDFDict)) continue; const sub = nm(get(ctx,a,'Subtype')) || '?';
@@ -420,9 +420,9 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
       wMm:Math.round(vw/72*25.4), hMm:Math.round(vh/72*25.4), orientation: vw>vh ? 'horizontal' : 'vertical', size:paperName(vw,vh),
       visText:out.vis, invText:out.inv, paint:out.paint, kind, images:pimgs.length, imgCover:Math.round(imgCover*100), annots:pa});
   }
-  progress({done:P, total:P, msg:'A concluir a análise'});
-  if (interpErr) R.limits.push(`Não consegui ler o conteúdo de ${interpErr} página(s)/objeto(s); a resolução e o texto nessas páginas ficam por determinar.`);
-  if (inline) R.limits.push(`${inline} imagem(ns) embutidas no conteúdo (inline): analisadas, mas nunca recomprimidas.`);
+  progress({done:P, total:P, msg:'Finishing the analysis'});
+  if (interpErr) R.limits.push(`Could not read the content of ${interpErr} page(s)/object(s); the resolution and text on those pages remain undetermined.`);
+  if (inline) R.limits.push(`${inline} image(s) embedded in the content (inline): analysed, but never recompressed.`);
   // images: effective PPI from real placements
   // reverse inventory: every place that refers to each image; anything we did not interpret makes the image "untouchable"
   const xdSet = new Set(); for (const [, o] of objs) walkDirect(o, v => { const d=dictOf(v); const xv = d && d.get(N('XObject')); const xd = xv && lk(ctx, xv); if (xd instanceof PDFDict) xdSet.add(xd); });
@@ -441,8 +441,8 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
     const hs = [...(holders.get(im.ref)||[])];
     const unread = hs.some(h=>unreadXd.has(h)), uncertain = im.uses.some(u=>uncertainPages.has(u.page));
     im.complete = im.uses.length > 0 && !other.has(im.ref) && hs.every(h=>interpreted.has(h)) && !unread && !uncertain && !im.uses.some(u=>failedPages.has(u.page));
-    im.unknownWhy = im.complete ? null : !im.uses.length ? 'não encontrei onde é desenhada' : other.has(im.ref) ? 'também é usada fora das páginas (miniatura, alternativa…)' :
-      uncertain ? 'está numa página com imagens inline, cuja leitura é incerta' : 'também é usada em anotações, padrões ou conteúdo que não analisei'; 
+    im.unknownWhy = im.complete ? null : !im.uses.length ? 'I could not find where it is drawn' : other.has(im.ref) ? 'it is also used outside the pages (thumbnail, alternate…)' :
+      uncertain ? 'it is on a page with inline images, whose reading is uncertain' : 'it is also used in annotations, patterns or content I did not analyse'; 
     const ppis = im.uses.map(u=>Math.min(u.ppiX,u.ppiY)); im.minPpi = ppis.length ? Math.round(Math.min(...ppis)) : null; im.maxPpi = ppis.length ? Math.round(Math.max(...ppis)) : null;
     im.maxCover = im.uses.length ? Math.max(...im.uses.map(u=>u.cover)) : 0;
     R.images.push(im);
@@ -457,7 +457,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
   for (const [ref, o] of objs){
     if (!(o instanceof PDFDict) || nm(get(ctx,o,'Type'))!=='Font') continue;
     const sub = nm(get(ctx,o,'Subtype')); if (sub==='CIDFontType0' || sub==='CIDFontType2') continue;   // reported through their Type0 parent
-    const base = nm(get(ctx,o,'BaseFont')) || txt(get(ctx,o,'Name')) || '(sem nome)';
+    const base = nm(get(ctx,o,'BaseFont')) || txt(get(ctx,o,'Name')) || '(no name)';
     let fd = get(ctx,o,'FontDescriptor'); if (sub==='Type0'){ const df = lk(ctx, arr(get(ctx,o,'DescendantFonts'))?.[0]); fd = get(ctx, df, 'FontDescriptor'); }
     const embedded = sub==='Type3' || !!(fd && (get(ctx,fd,'FontFile') || get(ctx,fd,'FontFile2') || get(ctx,fd,'FontFile3')));
     R.fonts.push({ref:ref.toString(), name:base.replace(/^[A-Z]{6}\+/,''), subset:/^[A-Z]{6}\+/.test(base), type:sub, embedded, standard: !embedded && STD14.test(base)});
@@ -473,8 +473,8 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
       if (named && !kidFields){ R.forms.total++; R.forms.byType[ft||'?']=(R.forms.byType[ft||'?']||0)+1;
         if (ft==='Sig'){ const v = get(ctx,f,'V'); const s = {field:txt(get(ctx,f,'T')), signed: v instanceof PDFDict};
           if (s.signed){ s.subFilter = nm(get(ctx,v,'SubFilter')); s.when = pdfDate(txt(get(ctx,v,'M')))?.iso || txt(get(ctx,v,'M')); s.name = txt(get(ctx,v,'Name')); s.reason = txt(get(ctx,v,'Reason'));
-            s.kind = nm(get(ctx,v,'Type'))==='DocTimeStamp' ? 'carimbo temporal' : 'assinatura';
-            const br = arr(get(ctx,v,'ByteRange'))?.map(x=>num(lk(ctx,x))); s.coverage = byteRange(br, bytes); s.coversWholeFile = s.coverage==='inteiro'; }
+            s.kind = nm(get(ctx,v,'Type'))==='DocTimeStamp' ? 'timestamp' : 'signature';
+            const br = arr(get(ctx,v,'ByteRange'))?.map(x=>num(lk(ctx,x))); s.coverage = byteRange(br, bytes); s.coversWholeFile = s.coverage==='whole'; }
           R.forms.signatures.push(s); } }
       if (kids) kids.forEach(k=>visit(k, ft, depth+1)); };
     (arr(get(ctx, acro, 'Fields'))||[]).forEach(f=>visit(f, null));
@@ -494,7 +494,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
   // layers
   const ocp = get(ctx, catalog, 'OCProperties'); R.layers = {total:0, hidden:[], names:[]};
   if (ocp instanceof PDFDict){ const ocgs = (arr(get(ctx,ocp,'OCGs'))||[]); R.layers.total = ocgs.length; const off = new Set((arr(get(ctx, get(ctx,ocp,'D'), 'OFF'))||[]).map(r=>r.toString()));
-    for (const g of ocgs){ const nmz = txt(get(ctx, lk(ctx,g), 'Name')) || '(sem nome)'; R.layers.names.push(nmz); if (off.has(g.toString())) R.layers.hidden.push(nmz); } }
+    for (const g of ocgs){ const nmz = txt(get(ctx, lk(ctx,g), 'Name')) || '(no name)'; R.layers.names.push(nmz); if (off.has(g.toString())) R.layers.hidden.push(nmz); } }
   R.outlines = !!get(ctx, catalog, 'Outlines');
   R.annots = {bySub:annots.bySub, comments:annots.comments, authors:[...annots.authors], uris:[...annots.uris], internalLinks:annots.internal, attachAnnots:annots.attach, widgets:annots.widgets};
   R.objMetadata = objMeta;
@@ -512,7 +512,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
         R.file.older.push(rev);
       } catch {}
     }
-    R.file.redefined = changed.size; R.file.redefinedMethod = 'comparação das revisões';
+    R.file.redefined = changed.size; R.file.redefinedMethod = 'revision comparison';
   }
   summarise(R);
   return R;
@@ -520,7 +520,7 @@ async function inspectRaw(bytes, {name='documento.pdf', fileDate=null}={}, progr
 function sig(o){ return o instanceof PDFRawStream ? o.dict.toString()+'#'+fnv(o.contents) : String(o); }
 // ByteRange: [0 a b c] with the Contents hex string between a and b; 'inteiro' only if it reaches the end of the file
 function byteRange(br, b){ if (!br || br.length!==4 || br.some(v=>!Number.isInteger(v) || v<0)) return 'malformado'; const [a,l1,o2,l2]=br;
-  if (a!==0 || l1<=0 || o2<=l1 || o2+l2>b.length || b[l1]!==0x3C || b[o2-1]!==0x3E) return 'malformado'; return o2+l2===b.length ? 'inteiro' : 'revisão anterior'; }
+  if (a!==0 || l1<=0 || o2<=l1 || o2+l2>b.length || b[l1]!==0x3C || b[o2-1]!==0x3E) return 'malformed'; return o2+l2===b.length ? 'whole' : 'earlier'; }
 // Number of xref sections following startxref → /Prev (classic tables and xref streams); null if it cannot be followed
 function xrefChain(b){
   const sx = findAll(b, 'startxref'); if (!sx.length) return null;
@@ -543,75 +543,75 @@ async function digest(u8){ try { const h = await crypto.subtle.digest('SHA-256',
 const PAPERS = {A3:[297,420], A4:[210,297], A5:[148,210], A6:[105,148], A2:[420,594], Letter:[215.9,279.4], Legal:[215.9,355.6]};
 function paperName(w,h){ const a=[w,h].map(x=>x/72*25.4).sort((x,y)=>x-y); for (const [k,[pw,ph]] of Object.entries(PAPERS)) if (Math.abs(a[0]-pw)<4 && Math.abs(a[1]-ph)<4) return k; return `${Math.round(a[0])}×${Math.round(a[1])} mm`; }
 
-// Plain-language summary, privacy report and forensic indicators (PT)
+// Plain-language summary, privacy report and forensic indicators
 function summarise(R){
   const I = R.info, X = R.xmp || {};
-  const scans = R.pages.filter(p=>/digitalizada/.test(p.kind)).length, digital = R.pages.filter(p=>/^(digital$|digital \(|mista)/.test(p.kind)).length;
-  R.summary = {scans, digital, ocrPages: R.pages.filter(p=>p.kind==='digitalizada + OCR').length, searchable: R.pages.filter(p=>p.visText>=20 || p.invText>=20).length};
+  const scans = R.pages.filter(p=>/scanned/.test(p.kind)).length, digital = R.pages.filter(p=>/^(digital$|digital \(|mixed)/.test(p.kind)).length;
+  R.summary = {scans, digital, ocrPages: R.pages.filter(p=>p.kind==='scanned + OCR').length, searchable: R.pages.filter(p=>p.visText>=20 || p.invText>=20).length};
   const big = R.images.filter(i=>i.minPpi && i.minPpi > 330), low = R.images.filter(i=>i.minPpi && i.minPpi < 200 && i.maxCover > .1);
   const imgShare = R.file.size ? R.sizes.images / R.file.size : 0;
-  if (R.encrypted) R.recs.push('Este PDF está cifrado: posso mostrar a proteção, mas não otimizá-lo nem limpá-lo.');
+  if (R.encrypted) R.recs.push('This PDF is encrypted: I can show the protection, but not optimise or clean it.');
   if (big.length){ const px = big.reduce((s,i)=>s+i.w*i.h,0), after = big.reduce((s,i)=>s+i.w*i.h*Math.min(1,(300/i.minPpi)**2),0);
-    R.recs.push(`Este documento contém ${big.length} imagem(ns) com resolução acima do necessário (até ${Math.max(...big.map(i=>i.maxPpi))} PPI). Para impressão normal a 300 PPI, cerca de ${Math.round((1-after/px)*100)}% dos píxeis dessas imagens são dispensáveis.`); }
-  else if (R.images.length && !low.length) R.recs.push('As imagens já estão adequadas para impressão a 300 PPI no tamanho atual da página.');
-  if (low.length) R.recs.push(`${low.length} imagem(ns) têm menos de 200 PPI no tamanho da página: a impressão pode sair pouco nítida. Comprimir mais pode reduzir a legibilidade.`);
-  if (R.duplicates.length) R.recs.push(`Há ${R.duplicates.reduce((s,g)=>s+g.length-1,0)} imagem(ns) repetidas guardadas mais de uma vez: podem ser juntadas sem perda.`);
-  if (imgShare < .3 && !big.length && R.file.size > 2e6) R.recs.push(`A maior parte do tamanho não são imagens (${Math.round(imgShare*100)}%): ver detalhes técnicos (tipos de letra, anexos ou conteúdo).`);
+    R.recs.push(`This document has ${big.length} image(s) with more resolution than needed (up to ${Math.max(...big.map(i=>i.maxPpi))} PPI). For normal printing at 300 PPI, about ${Math.round((1-after/px)*100)}% of those images' pixels are unnecessary.`); }
+  else if (R.images.length && !low.length) R.recs.push('The images are already right for printing at 300 PPI at the current page size.');
+  if (low.length) R.recs.push(`${low.length} image(s) have under 200 PPI at the page size: printing may come out blurry. Compressing further may reduce legibility.`);
+  if (R.duplicates.length) R.recs.push(`There are ${R.duplicates.reduce((s,g)=>s+g.length-1,0)} repeated image(s) stored more than once: they can be merged without loss.`);
+  if (imgShare < .3 && !big.length && R.file.size > 2e6) R.recs.push(`Most of the size is not images (${Math.round(imgShare*100)}%): see the technical details (fonts, attachments or content).`);
   const personal = [I.Author, ...(X.creator||[]), ...R.annots.authors].filter(Boolean);
-  if (personal.length) R.recs.push('Este documento contém nomes de pessoas nos metadados ou nos comentários.');
-  if (R.forms.signatures.some(s=>s.signed)) R.recs.push('Este documento tem assinaturas digitais: editar, otimizar ou limpar metadados torna-as inválidas.');
-  if (R.file.revisions > 1) R.recs.push(`Este documento parece ter ${R.file.revisions} revisões (gravações incrementais; ${R.file.revisionsMethod}): versões anteriores podem continuar dentro do ficheiro.`);
-  if (!big.length && !R.duplicates.length && !R.encrypted && R.images.length) R.recs.push('Não encontrei oportunidades significativas de otimização das imagens.');
-  if (!R.images.length && !R.encrypted) R.recs.push('Não há imagens: o documento é texto/vetorial, por isso otimizar quase não reduz o tamanho.');
+  if (personal.length) R.recs.push('This document contains people\'s names in the metadata or comments.');
+  if (R.forms.signatures.some(s=>s.signed)) R.recs.push('This document has digital signatures: editing, optimising or cleaning metadata makes them invalid.');
+  if (R.file.revisions > 1) R.recs.push(`This document appears to have ${R.file.revisions} revisions (incremental saves; ${R.file.revisionsMethod}): earlier versions may still be inside the file.`);
+  if (!big.length && !R.duplicates.length && !R.encrypted && R.images.length) R.recs.push('I found no significant opportunities to optimise the images.');
+  if (!R.images.length && !R.encrypted) R.recs.push('There are no images: the document is text/vector, so optimising barely reduces the size.');
 
   // privacy
   const P = R.privacy, add = (cat, text, values, k='c') => P.push({cat, text, values:(values||[]).filter(Boolean), k});
-  if (I.Author) add('autor', 'Autor nos metadados', [I.Author]);
-  if (X.creator?.length) add('autor', 'Autor no XMP (dc:creator)', X.creator);
-  if (R.annots.authors.length) add('autor', 'Autores de comentários', R.annots.authors);
+  if (I.Author) add('author', 'Author in the metadata', [I.Author]);
+  if (X.creator?.length) add('author', 'Author in the XMP (dc:creator)', X.creator);
+  if (R.annots.authors.length) add('author', 'Comment authors', R.annots.authors);
   const org = R.custom.filter(k=>/company|organi[sz]ation|empresa|manager|dept|department/i.test(k)).map(k=>`${k}: ${I[k]}`);
-  if (org.length) add('organização', 'Organização nos metadados', org);
+  if (org.length) add('organisation', 'Organisation in the metadata', org);
   const sw = [I.Creator, I.Producer, X.creatorTool, X.producer, ...(X.history||[]).map(h=>h.agent)].filter(Boolean);
-  if (sw.length) add('software', 'Programas usados para criar/editar', [...new Set(sw)]);
-  if (R.custom.length) add('oculto', 'Campos de metadados personalizados', R.custom.map(k=>`${k}: ${I[k] ?? '?'}`));
-  if (R.xmp && !R.xmp.encrypted) add('oculto', `Metadados XMP (${R.xmp.size} caracteres${X.history?.length ? `, histórico com ${X.history.length} eventos` : ''})`, X.namespaces.map(n=>'esquema '+n));
-  if (R.objMetadata) add('oculto', `Metadados XMP dentro de ${R.objMetadata} objeto(s) (imagens, páginas…)`, []);
-  if (R.pieceInfo) add('oculto', 'Dados privados de aplicações (PieceInfo)', []);
-  if (R.ids.length) add('oculto', 'Identificadores do documento', R.ids.map(x=>x.slice(0,16)+'…'), 'c');
-  if (R.annots.comments) add('comentários', `${R.annots.comments} comentário(s)/anotação(ões)`, Object.entries(R.annots.bySub).filter(([k])=>!['Widget','Link','Popup'].includes(k)).map(([k,v])=>`${k}: ${v}`));
-  if (R.attachments.length || R.annots.attachAnnots) add('anexos', `${R.attachments.length + R.annots.attachAnnots} anexo(s)`, R.attachments.map(a=>`${a.name}${a.size!=null?` (${a.size} bytes)`:''}`));
-  if (R.layers.hidden.length) add('conteúdo oculto', 'Camadas escondidas', R.layers.hidden);
-  if (R.pages.some(p=>p.cropDiffers)) add('conteúdo oculto', 'Páginas recortadas (CropBox): pode haver conteúdo fora da área visível', R.pages.filter(p=>p.cropDiffers).map(p=>'página '+p.n), 'i');
-  if (R.file.revisions > 1) add('revisões', `${R.file.revisions} revisões no ficheiro${R.file.redefined ? `; ${R.file.redefined} objeto(s) com versões anteriores guardadas` : ''}`, (R.file.older||[]).flatMap(o=>Object.entries(o.info).map(([k,v])=>`versão anterior, ${k}: ${v}`)), R.file.redefined ? 'c' : 'i');
-  if (R.annots.uris.length) add('ligações', 'Ligações externas', R.annots.uris.slice(0,30));
-  const actN = Object.entries(R.scripts.actions).filter(([k])=>k!=='URI'); if (R.scripts.docJs || actN.length) add('scripts', 'JavaScript ou ações executáveis', [`scripts do documento: ${R.scripts.docJs}`, ...actN.map(([k,v])=>`${k}: ${v}`)]);
+  if (sw.length) add('software', 'Programs used to create/edit', [...new Set(sw)]);
+  if (R.custom.length) add('hidden', 'Custom metadata fields', R.custom.map(k=>`${k}: ${I[k] ?? '?'}`));
+  if (R.xmp && !R.xmp.encrypted) add('hidden', `XMP metadata (${R.xmp.size} characters${X.history?.length ? `, history with ${X.history.length} events` : ''})`, X.namespaces.map(n=>'schema '+n));
+  if (R.objMetadata) add('hidden', `XMP metadata inside ${R.objMetadata} object(s) (images, pages…)`, []);
+  if (R.pieceInfo) add('hidden', 'Private application data (PieceInfo)', []);
+  if (R.ids.length) add('hidden', 'Document identifiers', R.ids.map(x=>x.slice(0,16)+'…'), 'c');
+  if (R.annots.comments) add('comments', `${R.annots.comments} comment(s)/annotation(s)`, Object.entries(R.annots.bySub).filter(([k])=>!['Widget','Link','Popup'].includes(k)).map(([k,v])=>`${k}: ${v}`));
+  if (R.attachments.length || R.annots.attachAnnots) add('attachments', `${R.attachments.length + R.annots.attachAnnots} attachment(s)`, R.attachments.map(a=>`${a.name}${a.size!=null?` (${a.size} bytes)`:''}`));
+  if (R.layers.hidden.length) add('hidden content', 'Hidden layers', R.layers.hidden);
+  if (R.pages.some(p=>p.cropDiffers)) add('hidden content', 'Cropped pages (CropBox): there may be content outside the visible area', R.pages.filter(p=>p.cropDiffers).map(p=>'page '+p.n), 'i');
+  if (R.file.revisions > 1) add('revisions', `${R.file.revisions} revisions in the file${R.file.redefined ? `; ${R.file.redefined} object(s) with earlier versions stored` : ''}`, (R.file.older||[]).flatMap(o=>Object.entries(o.info).map(([k,v])=>`earlier version, ${k}: ${v}`)), R.file.redefined ? 'c' : 'i');
+  if (R.annots.uris.length) add('links', 'External links', R.annots.uris.slice(0,30));
+  const actN = Object.entries(R.scripts.actions).filter(([k])=>k!=='URI'); if (R.scripts.docJs || actN.length) add('scripts', 'JavaScript or executable actions', [`document scripts: ${R.scripts.docJs}`, ...actN.map(([k,v])=>`${k}: ${v}`)]);
 
   // forensic indicators — never proof
   const F = R.forensic, f = (text, k='c', level='info') => F.push({text, k, level});
   const cd = pdfDate(I.CreationDate), md = pdfDate(I.ModDate);
-  if (cd && md && md.t < cd.t - 60e3) f(`Data de modificação (${md.iso}) anterior à de criação (${cd.iso}).`, 'c', 'warn');
-  if (cd && md && md.t - cd.t > 60e3) f(`Modificado depois de criado: ${cd.iso} → ${md.iso}.`);
-  if (R.file.revisions > 1) f(`${R.file.revisions} secções de referências: gravações incrementais (alterações acrescentadas ao fim do ficheiro; ${R.file.revisionsMethod}).`, /cadeia/.test(R.file.revisionsMethod) ? 'c' : 'i', 'warn');
-  if (R.file.redefined) f(`${R.file.redefined} objeto(s) com versões anteriores ainda dentro do ficheiro${R.file.redefinedMethod==='estimativa'?' (estimativa)':''}.`, R.file.redefinedMethod==='estimativa' ? 'i' : 'c', 'warn');
-  if (cd?.local || md?.local) f('Datas sem fuso horário: mostradas como hora local, podem estar desfasadas.', 'c');
-  if (R.forms.docmdp) f('Documento certificado (DocMDP): o autor definiu que alterações são permitidas.', 'c');
-  if (R.file.olderLimited) f('Só comparei as últimas 6 revisões (ou o ficheiro é grande demais para comparar).', 'c');
+  if (cd && md && md.t < cd.t - 60e3) f(`Modification date (${md.iso}) earlier than the creation date (${cd.iso}).`, 'c', 'warn');
+  if (cd && md && md.t - cd.t > 60e3) f(`Modified after it was created: ${cd.iso} → ${md.iso}.`);
+  if (R.file.revisions > 1) f(`${R.file.revisions} reference sections: incremental saves (changes appended to the end of the file; ${R.file.revisionsMethod}).`, /chain/.test(R.file.revisionsMethod) ? 'c' : 'i', 'warn');
+  if (R.file.redefined) f(`${R.file.redefined} object(s) with earlier versions still inside the file${R.file.redefinedMethod==='estimate'?' (estimate)':''}.`, R.file.redefinedMethod==='estimate' ? 'i' : 'c', 'warn');
+  if (cd?.local || md?.local) f('Dates without a time zone: shown as local time, they may be off.', 'c');
+  if (R.forms.docmdp) f('Certified document (DocMDP): the author set which changes are allowed.', 'c');
+  if (R.file.olderLimited) f('I only compared the last 6 revisions (or the file is too large to compare).', 'c');
   if (X && !X.encrypted && R.xmp){
-    const cmp = (label, a, b) => { if (a && b && String(a).trim() !== String(b).trim()) f(`${label} difere entre o Info ("${a}") e o XMP ("${b}").`, 'c', 'warn'); };
-    cmp('Título', I.Title, X.title); cmp('Autor', I.Author, X.creator?.join('; ')); cmp('Produtor', I.Producer, X.producer); cmp('Programa de criação', I.Creator, X.creatorTool);
+    const cmp = (label, a, b) => { if (a && b && String(a).trim() !== String(b).trim()) f(`${label} differs between Info ("${a}") and XMP ("${b}").`, 'c', 'warn'); };
+    cmp('Title', I.Title, X.title); cmp('Author', I.Author, X.creator?.join('; ')); cmp('Producer', I.Producer, X.producer); cmp('Creator program', I.Creator, X.creatorTool);
     const xc = xmpDate(X.createDate), xm = xmpDate(X.modifyDate);
-    if (cd && xc && Math.abs(cd.t - xc.t) > 120e3) f(`Data de criação difere entre o Info e o XMP (${cd.iso} / ${X.createDate}).`, 'c', 'warn');
-    if (md && xm && Math.abs(md.t - xm.t) > 120e3) f(`Data de modificação difere entre o Info e o XMP (${md.iso} / ${X.modifyDate}).`, 'c', 'warn');
-    const agents = [...new Set((X.history||[]).map(h=>h.agent).filter(Boolean))]; if (agents.length > 1) f(`O histórico XMP regista vários programas: ${agents.join(', ')}.`);
+    if (cd && xc && Math.abs(cd.t - xc.t) > 120e3) f(`Creation date differs between Info and XMP (${cd.iso} / ${X.createDate}).`, 'c', 'warn');
+    if (md && xm && Math.abs(md.t - xm.t) > 120e3) f(`Modification date differs between Info and XMP (${md.iso} / ${X.modifyDate}).`, 'c', 'warn');
+    const agents = [...new Set((X.history||[]).map(h=>h.agent).filter(Boolean))]; if (agents.length > 1) f(`The XMP history records several programs: ${agents.join(', ')}.`);
   }
-  if (I.Creator && I.Producer && I.Creator !== I.Producer) f(`Criado com "${I.Creator}" e produzido por "${I.Producer}".`);
+  if (I.Creator && I.Producer && I.Creator !== I.Producer) f(`Created with "${I.Creator}" and produced by "${I.Producer}".`);
   for (const s of R.forms.signatures.filter(s=>s.signed)){
-    f(`${s.kind==='carimbo temporal'?'Carimbo temporal':'Assinatura digital'} detetada em "${s.field}"${s.name?` (${s.name})`:''}${s.when?`, ${s.when}`:''}. Não foi validada criptograficamente.`, 'c');
-    if (s.coverage === 'revisão anterior') f(`A assinatura "${s.field}" cobre uma versão anterior do ficheiro: houve gravações depois de assinar (podem ser legítimas, por exemplo outra assinatura).`, 'c', 'warn');
-    if (s.coverage === 'malformado') f(`A assinatura "${s.field}" tem um ByteRange inválido: não é possível dizer que parte do ficheiro cobre.`, 'c', 'warn');
+    f(`${s.kind==='timestamp'?'Timestamp':'Digital signature'} detected in "${s.field}"${s.name?` (${s.name})`:''}${s.when?`, ${s.when}`:''}. It was not validated cryptographically.`, 'c');
+    if (s.coverage === 'earlier') f(`The signature "${s.field}" covers an earlier version of the file: it was saved again after signing (this can be legitimate, for example another signature).`, 'c', 'warn');
+    if (s.coverage === 'malformed') f(`The signature "${s.field}" has an invalid ByteRange: it is impossible to say which part of the file it covers.`, 'c', 'warn');
   }
-  if (!F.length) f('Nenhum indicador relevante encontrado.', 'c');
-  R.forensicNote = 'Os metadados podem ser alterados por qualquer pessoa. Estes indicadores não provam autenticidade, falsificação ou fraude.';
+  if (!F.length) f('No relevant indicators found.', 'c');
+  R.forensicNote = 'Metadata can be changed by anyone. These indicators do not prove authenticity, forgery or fraud.';
 }
 
 // ---------------------------------------------------------------- metadata editing (Info + XMP kept consistent)
@@ -640,8 +640,8 @@ function applyMeta(doc, edits, {touch=true, producer=null}={}){
       }
       if (touch){ const iso = now.toISOString().replace(/\.\d{3}Z$/,'Z'); x = xmpSet(x, 'xmp:ModifyDate', iso); if (xmpGet(x,'xmp:MetadataDate')!=null || edits) x = xmpSet(x, 'xmp:MetadataDate', iso); }
       if (!xmlOk(x)) throw new Error('xmp');                 // never write a broken packet
-      writeXmp(doc, x); report.xmp = 'atualizado';
-    } catch { report.xmp = 'não atualizado (XMP num formato que não sei editar com segurança)'; }
+      writeXmp(doc, x); report.xmp = 'updated';
+    } catch { report.xmp = 'not updated (XMP in a format I cannot edit safely)'; }
   }
   return report;
 }
@@ -673,7 +673,7 @@ function audit(doc){
 // Rebuild an action chain keeping only allowed actions (GoTo, Named…); returns the new head or null
 function cleanChain(ctx, act, bad){
   const keep = [], stack = [act], seen = new Set(); let n = 0;
-  while (stack.length){ if (n++ >= 500) throw Object.assign(new Error('chain'), {user:'Este PDF tem uma cadeia de ações demasiado longa para limpar com segurança. Nada foi gravado.'});
+  while (stack.length){ if (n++ >= 500) throw Object.assign(new Error('chain'), {user:'This PDF has a chain of actions too long to clean safely. Nothing was saved.'});
     let v = stack.shift(); const key = isRef(v) ? v.toString() : null; if (key){ if (seen.has(key)) continue; seen.add(key); }
     const d = lk(ctx, v); if (!(d instanceof PDFDict)) continue;
     const next = d.get(N('Next')); const nexts = next ? (arr(lk(ctx,next)) || [next]) : [];
@@ -688,13 +688,13 @@ function cleanChain(ctx, act, bad){
 async function privacyClean(bytes, sel, progress=()=>{}){
   jobBudget(2e9);
   const before = await inspect(bytes, {});
-  if (before.encrypted) throw Object.assign(new Error('encrypted'), {user:'Este PDF está cifrado: não consigo reescrevê-lo.'});
+  if (before.encrypted) throw Object.assign(new Error('encrypted'), {user:'This PDF is encrypted: I cannot rewrite it.'});
   const doc = await load(bytes), ctx = doc.context, cat = doc.catalog, done = [];
   if (sel.info){ const info = lk(ctx, ctx.trailerInfo.Info); if (info instanceof PDFDict){ for (const [k] of [...info.entries()]) info.delete(k); }
     const id = () => PDFHexString.of([...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join(''));
-    ctx.trailerInfo.ID = ctx.obj([id(), id()]); done.push('Metadados do documento (Info) apagados; identificador do ficheiro substituído'); }
+    ctx.trailerInfo.ID = ctx.obj([id(), id()]); done.push('Document metadata (Info) deleted; file identifier replaced'); }
   if (sel.xmp){ let n=0; reachableDicts(ctx, d=>{ if (d.has(N('Metadata')) && nm(lk(ctx,d.get(N('Type'))))!=='Metadata'){ d.delete(N('Metadata')); n++; } }); done.push(`Metadados XMP apagados (${n})`); }
-  if (sel.private){ let n=0; reachableDicts(ctx, d=>{ if (d.has(N('PieceInfo'))){ d.delete(N('PieceInfo')); n++; } }); done.push(`Dados privados de aplicações apagados (${n})`); }
+  if (sel.private){ let n=0; reachableDicts(ctx, d=>{ if (d.has(N('PieceInfo'))){ d.delete(N('PieceInfo')); n++; } }); done.push(`Private application data deleted (${n})`); }
   const bad = new Set([...(sel.scripts ? RISKY.scripts : []), ...(sel.links ? RISKY.links : []), ...(sel.attachments ? RISKY.attachments : [])]);
   let acts = 0;
   if (bad.size){
@@ -716,41 +716,41 @@ async function privacyClean(bytes, sel, progress=()=>{}){
         if (MEDIA_ANNOTS.has(sub)){ if (sel.attachments){ a++; return false; } return true; }
         if (sel.comments){ c++; return false; } return true; });
       if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots')); }
-    if (sel.comments) done.push(`Comentários e anotações apagados (${c})`);
-    if (sel.links) done.push(`Ligações externas removidas (${l} sem destino interno)`);
+    if (sel.comments) done.push(`Comments and annotations deleted (${c})`);
+    if (sel.links) done.push(`External links removed (${l} without an internal destination)`);
     if (sel.attachments){ const names = get(ctx, cat, 'Names'); if (names instanceof PDFDict && names.has(N('EmbeddedFiles'))) names.delete(N('EmbeddedFiles'));
       if (cat.has(N('Collection'))) cat.delete(N('Collection')); reachableDicts(ctx, d=>{ if (d.has(N('AF'))) d.delete(N('AF')); });
-      done.push(`Anexos e média incorporada removidos (${before.attachments.length} na lista de anexos, ${a} em anotações)`); }
+      done.push(`Attachments and embedded media removed (${before.attachments.length} in the attachment list, ${a} in annotations)`); }
   }
-  if (bad.size) done.push(`${acts} ação(ões) removidas das cadeias (incluindo ações encadeadas)${sel.scripts ? '; cálculos e validações automáticas de formulários deixam de funcionar' : ''}`);
-  progress({msg:'A reescrever o ficheiro inteiro'});
-  const sw = sweep(doc, {allowDangling:true}); if (sw.aborted) throw Object.assign(new Error('sweep'), {user:'Não consegui percorrer a estrutura deste PDF com segurança. Nada foi gravado.'});
-  if (sw.n) done.push(`${sw.n} objeto(s) sem uso removidos`);
-  done.push('Ficheiro reescrito por inteiro: revisões anteriores não são copiadas');
+  if (bad.size) done.push(`${acts} action(s) removed from the chains (including chained actions)${sel.scripts ? '; automatic form calculations and validations stop working' : ''}`);
+  progress({msg:'Rewriting the whole file'});
+  const sw = sweep(doc, {allowDangling:true}); if (sw.aborted) throw Object.assign(new Error('sweep'), {user:'Could not walk this PDF\'s structure safely. Nothing was saved.'});
+  if (sw.n) done.push(`${sw.n} unused object(s) removed`);
+  done.push('File rewritten in full: earlier revisions are not copied');
   const out = await doc.save({useObjectStreams:true});
   // ---- verification on the new file
   const after = await inspect(out, {}), od = await load(out), A = audit(od), res = [];
   const st = (cat, ok, text, found=[]) => res.push({cat, status: ok===null ? 'unknown' : ok ? 'removed' : 'retained', text, found});
-  if (sel.info) st('info', !Object.keys(after.info).length, 'Metadados do documento (Info)', Object.keys(after.info));
-  if (sel.xmp) st('xmp', !A.metadata, 'Metadados XMP', A.metadata ? [`${A.metadata} objeto(s)`] : []);
-  if (sel.private) st('private', !A.pieceInfo, 'Dados privados de aplicações', A.pieceInfo ? [`${A.pieceInfo} objeto(s)`] : []);
-  if (sel.comments) st('comments', !after.annots.comments, 'Comentários e anotações');
-  if (sel.attachments){ const left = A.embedded + A.filespecsEF + A.af + A.mediaAnnots; st('attachments', !left, 'Anexos e média incorporada', left ? [`${A.embedded} ficheiro(s) incorporado(s), ${A.filespecsEF} especificação(ões), ${A.af} AF, ${A.mediaAnnots} anotação(ões)`] : []); }
-  if (sel.scripts){ const left = RISKY.scripts.filter(k=>A.actions[k]).map(k=>`${k}: ${A.actions[k]}`); st('scripts', !left.length && !after.scripts.docJs, 'JavaScript e ações automáticas', left); }
-  if (sel.links){ st('links', !A.actions.URI, 'Ligações para a internet', A.actions.URI ? [`${A.actions.URI} ação(ões) URI`] : []); }
-  st('history', after.file.revisions === 1, 'Versões anteriores do ficheiro', after.file.revisions > 1 ? [`${after.file.revisions} revisões`] : []);
+  if (sel.info) st('info', !Object.keys(after.info).length, 'Document metadata (Info)', Object.keys(after.info));
+  if (sel.xmp) st('xmp', !A.metadata, 'XMP metadata', A.metadata ? [`${A.metadata} object(s)`] : []);
+  if (sel.private) st('private', !A.pieceInfo, 'Private application data', A.pieceInfo ? [`${A.pieceInfo} object(s)`] : []);
+  if (sel.comments) st('comments', !after.annots.comments, 'Comments and annotations');
+  if (sel.attachments){ const left = A.embedded + A.filespecsEF + A.af + A.mediaAnnots; st('attachments', !left, 'Attachments and embedded media', left ? [`${A.embedded} embedded file(s), ${A.filespecsEF} file spec(s), ${A.af} AF, ${A.mediaAnnots} annotation(s)`] : []); }
+  if (sel.scripts){ const left = RISKY.scripts.filter(k=>A.actions[k]).map(k=>`${k}: ${A.actions[k]}`); st('scripts', !left.length && !after.scripts.docJs, 'JavaScript and automatic actions', left); }
+  if (sel.links){ st('links', !A.actions.URI, 'Links to the internet', A.actions.URI ? [`${A.actions.URI} URI action(s)`] : []); }
+  st('history', after.file.revisions === 1, 'Earlier versions of the file', after.file.revisions > 1 ? [`${after.file.revisions} revisions`] : []);
   // known personal values, searched in every string and every stream we could decode
   const sought = [...new Set([before.info.Author, before.info.Title, before.info.Subject, before.info.Keywords, before.info.Creator, before.info.Producer,
     ...(before.xmp?.creator||[]), before.xmp?.title, before.xmp?.description, ...before.annots.authors, ...before.custom.map(k=>before.info[k])]
     .filter(s => typeof s==='string' && s.trim().length >= 3).map(s=>s.trim()))];
   const hay = await searchAll(out); const found = sought.filter(s => hay.texts.some(h => h.includes(s.toLowerCase())));
   const limited = hay.skipped || hay.encoded || hay.truncated || sw.dangling;
-  res.push({cat:'values', status: found.length ? 'retained' : (!sought.length || limited) ? 'unknown' : 'removed', text:'Nomes e títulos encontrados antes',
-    found: found.map(s=>`"${s}" ainda aparece (no texto das páginas, num comentário mantido ou noutro sítio)`),
-    note: !sought.length ? 'Não havia nomes ou títulos conhecidos para procurar: não posso dizer que não há nenhum.'
-      : [hay.skipped && `${hay.skipped} parte(s) do ficheiro não puderam ser lidas`, hay.encoded && `${hay.encoded} tipo(s) de letra com codificação própria (o texto deles não é legível sem os interpretar)`,
-         hay.truncated && 'a procura foi limitada por tamanho', sw.dangling && `${sw.dangling} referência(s) a objetos inexistentes`].filter(Boolean).join('; ')
-        .replace(/^(.+)$/, '$1: não posso garantir que esses valores não estão lá.') || `Procurei ${sought.length} valor(es) em ${hay.read} parte(s) do ficheiro.`});
+  res.push({cat:'values', status: found.length ? 'retained' : (!sought.length || limited) ? 'unknown' : 'removed', text:'Names and titles found before',
+    found: found.map(s=>`"${s}" still appears (in the page text, a kept comment or elsewhere)`),
+    note: !sought.length ? 'There were no known names or titles to look for: I cannot say there are none.'
+      : [hay.skipped && `${hay.skipped} part(s) of the file could not be read`, hay.encoded && `${hay.encoded} font(s) with their own encoding (their text cannot be read without interpreting them)`,
+         hay.truncated && 'the search was limited by size', sw.dangling && `${sw.dangling} reference(s) to missing objects`].filter(Boolean).join('; ')
+        .replace(/^(.+)$/, '$1: I cannot guarantee those values are not there.') || `I looked for ${sought.length} value(s) in ${hay.read} part(s) of the file.`});
   return {bytes: out, done, residual: res, before, after};
 }
 // Delete objects nothing reachable points to. Aborts (deletes nothing) if the graph cannot be walked or if
@@ -916,20 +916,20 @@ const isTrue = o => o instanceof PDFBool && (o.asBoolean ? o.asBoolean() : o.toS
 // Why an image must be left exactly as it is (null = it can be re-encoded safely)
 function keepReason(ctx, s){
   const f = filters(ctx, s), W = num(get(ctx,s,'Width')), H = num(get(ctx,s,'Height')), bpc = num(get(ctx,s,'BitsPerComponent'));
-  if (isTrue(get(ctx,s,'ImageMask'))) return 'máscara 1-bit (mantida)';
-  if (get(ctx,s,'SMask') || get(ctx,s,'Mask')) return 'tem transparência (mantida)';
-  if (get(ctx,s,'Decode')) return 'usa uma tabela Decode (mantida)';
-  if (!Number.isInteger(W) || !Number.isInteger(H) || W<1 || H<1) return 'dimensões inválidas (mantida)';
-  if (W*H > MAX_IMG_PX) return `demasiado grande para processar com segurança (${Math.round(W*H/1e6)} MP; mantida)`;
+  if (isTrue(get(ctx,s,'ImageMask'))) return '1-bit mask (kept)';
+  if (get(ctx,s,'SMask') || get(ctx,s,'Mask')) return 'has transparency (kept)';
+  if (get(ctx,s,'Decode')) return 'uses a Decode table (kept)';
+  if (!Number.isInteger(W) || !Number.isInteger(H) || W<1 || H<1) return 'invalid dimensions (kept)';
+  if (W*H > MAX_IMG_PX) return `too large to process safely (${Math.round(W*H/1e6)} MP; kept)`;
   const cs = colorSpace(ctx, get(ctx,s,'ColorSpace')), jpeg = f.length===1 && (f[0]==='DCTDecode'||f[0]==='DCT');
-  if (cs.indexed) return 'cores em paleta (mantida)'; if (cs.special) return `espaço de cor ${cs.name} (mantida)`;
-  if (cs.comps===4) return 'CMYK (mantida)';
-  if (/^Cal/.test(cs.name)) return `espaço de cor ${cs.name} (mantida)`;
-  if (cs.icc) return 'perfil de cor ICC (mantida: sem prova de que as cores ficam iguais)';
-  if (!(cs.comps===1 || cs.comps===3)) return 'espaço de cor desconhecido (mantida)';
-  if (jpeg){ const p = get(ctx,s,'DecodeParms'); if (p && num(get(ctx,p,'ColorTransform'))!=null) return 'JPEG com ColorTransform (mantida)'; return null; }
-  if (f.some(x=>IMAGE_ONLY.has(x))) return f.includes('JPXDecode') ? 'JPEG 2000 (o motor não descodifica; mantida)' : f.includes('JBIG2Decode') ? 'JBIG2 (mantida; não uso compressão que troca símbolos)' : f.includes('CCITTFaxDecode') ? 'CCITT/fax 1-bit (já muito compacta; mantida)' : 'formato não suportado (mantida)';
-  if (!(bpc===8 || (bpc===1 && cs.comps===1))) return `${bpc} bits por componente (mantida)`;
+  if (cs.indexed) return 'palette colours (kept)'; if (cs.special) return `colour space ${cs.name} (kept)`;
+  if (cs.comps===4) return 'CMYK (kept)';
+  if (/^Cal/.test(cs.name)) return `colour space ${cs.name} (kept)`;
+  if (cs.icc) return 'ICC colour profile (kept: no proof the colours stay the same)';
+  if (!(cs.comps===1 || cs.comps===3)) return 'unknown colour space (kept)';
+  if (jpeg){ const p = get(ctx,s,'DecodeParms'); if (p && num(get(ctx,p,'ColorTransform'))!=null) return 'JPEG with ColorTransform (kept)'; return null; }
+  if (f.some(x=>IMAGE_ONLY.has(x))) return f.includes('JPXDecode') ? 'JPEG 2000 (the engine cannot decode it; kept)' : f.includes('JBIG2Decode') ? 'JBIG2 (kept; I do not use compression that swaps symbols)' : f.includes('CCITTFaxDecode') ? 'CCITT/fax 1-bit (already very compact; kept)' : 'unsupported format (kept)';
+  if (!(bpc===8 || (bpc===1 && cs.comps===1))) return `${bpc} bits per component (kept)`;
   return null;
 }
 // Returns {bmp: ImageBitmap at tw×th, comps, jpeg, mono} or {skip: reason}
@@ -939,13 +939,13 @@ async function decodeImage(ctx, s, tw, th){
   const opts = {resizeWidth: tw, resizeHeight: th, resizeQuality:'high', imageOrientation:'none', colorSpaceConversion:'none', premultiplyAlpha:'none'};
   const bitmap = async src => { try { return await createImageBitmap(src, opts); } catch { const o={...opts}; delete o.imageOrientation; return createImageBitmap(src, o); } };
   if (f.length===1 && (f[0]==='DCTDecode' || f[0]==='DCT')){
-    const ji = jpegInfo(s.contents); if (!ji) return {skip:'JPEG ilegível (mantida)'}; if (ji.nc!==cs.comps) return {skip:'JPEG não coincide com o espaço de cor (mantida)'};
-    if (ji.w!==W || ji.h!==H) return {skip:'dimensões do JPEG diferentes das declaradas (mantida)'};
+    const ji = jpegInfo(s.contents); if (!ji) return {skip:'unreadable JPEG (kept)'}; if (ji.nc!==cs.comps) return {skip:'JPEG does not match the colour space (kept)'};
+    if (ji.w!==W || ji.h!==H) return {skip:'JPEG dimensions differ from those declared (kept)'};
     return {bmp: await bitmap(new Blob([s.contents], {type:'image/jpeg'})), comps:cs.comps, jpeg:true};
   }
   const rowBytes = Math.ceil(W*cs.comps*bpc/8);
-  let raw; try { raw = streamBytes(ctx, s, rowBytes*H + rowBytes); } catch { return {skip:'compressão interna não suportada ou malformada (mantida)'}; }
-  if (raw.length !== rowBytes*H) return {skip:'dados da imagem com tamanho inesperado (mantida)'};
+  let raw; try { raw = streamBytes(ctx, s, rowBytes*H + rowBytes); } catch { return {skip:'unsupported or malformed internal compression (kept)'}; }
+  if (raw.length !== rowBytes*H) return {skip:'image data of unexpected size (kept)'};
   const id = new ImageData(W, H), d = id.data;
   if (bpc===1){ for (let y=0;y<H;y++){ const ro=y*rowBytes; for (let x=0;x<W;x++){ const v = (raw[ro+(x>>3)]>>(7-(x&7)))&1 ? 255 : 0, o=(y*W+x)*4; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255; } } }
   else if (cs.comps===1){ for (let i=0,o=0;i<W*H;i++,o+=4){ const v=raw[i]; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255; } }
@@ -994,22 +994,22 @@ function background(id, block){ // paper estimate: block maxima, content blocks 
 // ops: {shadows, illumination, whiten, speckles, contrast, deskew, borders, grey, bw}; ppi: pixels per inch of id
 function cleanScan(id, ops, strength='gentle', ppi=300){
   const S = STRENGTH[strength] || STRENGTH.gentle, {width:W, height:H, data:d} = id, rep = {ops:[], warnings:[], mono:null, angle:0}, sc = ppi/300;
-  if (W*H > MAX_CLEAN_PX) throw uerr('Imagem demasiado grande para limpar neste telemóvel.');
+  if (W*H > MAX_CLEAN_PX) throw uerr('Image too large to clean on this phone.');
   const colour = pixelStats(d).colourFrac;
-  if ((ops.grey || ops.bw) && colour > .002) rep.warnings.push(`Há conteúdo colorido (${(colour*100).toFixed(1)}% da página, por exemplo carimbos ou emendas): ao converter para ${ops.bw?'preto e branco':'cinzento'} essa cor perde-se.`);
+  if ((ops.grey || ops.bw) && colour > .002) rep.warnings.push(`There is coloured content (${(colour*100).toFixed(1)}% of the page, for example stamps or corrections): converting to ${ops.bw?'black and white':'greyscale'} loses that colour.`);
   if (ops.borders){ // dark scanner edges reachable from the border, within a limited depth
     const lim = Math.round(Math.min(W,H)*S.border), seen = new Uint8Array(W*H), q = []; let n=0;
     const dark = i => lum(d,i*4) < 70;
     for (let x=0;x<W;x++){ q.push(x, (H-1)*W+x); } for (let y=0;y<H;y++){ q.push(y*W, y*W+W-1); }
     while (q.length){ const i=q.pop(); if (seen[i] || !dark(i)) continue; const x=i%W, y=(i/W)|0; if (Math.min(x,y,W-1-x,H-1-y) > lim) continue;
       seen[i]=1; n++; d[i*4]=d[i*4+1]=d[i*4+2]=255; if (x>0) q.push(i-1); if (x<W-1) q.push(i+1); if (y>0) q.push(i-W); if (y<H-1) q.push(i+W); }
-    if (n) rep.ops.push(`bordas escuras removidas (${(n/(W*H)*100).toFixed(1)}% da imagem)`);
+    if (n) rep.ops.push(`dark borders removed (${(n/(W*H)*100).toFixed(1)}% of the image)`);
   }
   if (ops.shadows || ops.illumination || ops.whiten){
     const block = Math.max(8, Math.round((ops.shadows ? 24 : 120)*sc)), bg = background(id, block), target = ops.whiten ? 255 : 245;
     for (let y=0;y<H;y++) for (let x=0;x<W;x++){ const o=(y*W+x)*4, b=Math.max(40, bg.at(x,y)), gain=Math.min(S.gainCap, target/b);
       if (ops.shadows || ops.illumination) for (let c=0;c<3;c++) d[o+c]=Math.min(255, d[o+c]*gain); }
-    if (ops.shadows || ops.illumination) rep.ops.push(ops.shadows ? 'sombras e iluminação corrigidas' : 'iluminação irregular corrigida');
+    if (ops.shadows || ops.illumination) rep.ops.push(ops.shadows ? 'shadows and lighting corrected' : 'uneven lighting corrected');
     if (ops.whiten){
       if (!(ops.shadows || ops.illumination)){ // bring the paper level (90th percentile) to white first
         const h=new Uint32Array(256); let t=0; for (let i=0;i<d.length;i+=16){ h[Math.round(lum(d,i))]++; t++; } let acc=0, p90=255; for (let v=0; v<256; v++){ acc+=h[v]; if (acc>=t*.9){ p90=v; break; } }
@@ -1019,12 +1019,12 @@ function cleanScan(id, ops, strength='gentle', ppi=300){
       for (let v=0; v<256; v++) lut[v] = v <= knee ? v : v >= wp ? 255 : Math.round(knee + (v-knee)*(255-knee)/(wp-knee));
       for (let i=0;i<d.length;i+=4){ d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]]; }
       rep.ops.push(`fundo branqueado (ponto branco ${wp})`);
-      if (strength==='aggressive') rep.warnings.push('Branquear em modo agressivo pode apagar lápis ou tinta muito clara: confirma na pré-visualização.'); }
+      if (strength==='aggressive') rep.warnings.push('Whitening in strong mode can erase pencil or very light ink: check the preview.'); }
   }
   if (ops.contrast){ const h=new Uint32Array(256); for (let i=0;i<d.length;i+=16) h[Math.round(lum(d,i))]++; let tot=0; for (const v of h) tot+=v; let acc=0, bp=0; for (; bp<255; bp++){ acc+=h[bp]; if (acc>=tot*S.black/100) break; }
     bp = Math.min(bp, 90); const lut = new Uint8Array(256); for (let v=0;v<256;v++){ const t=Math.max(0,(v-bp)/(255-bp)); lut[v]=Math.round(255*Math.pow(t, S.gamma)); }
-    for (let i=0;i<d.length;i+=4){ d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]]; } rep.ops.push('contraste do texto reforçado'); }
-  if (ops.grey || ops.bw){ for (let i=0;i<d.length;i+=4){ const l=lum(d,i); d[i]=d[i+1]=d[i+2]=l; } if (ops.grey && !ops.bw) rep.ops.push('convertido para cinzento'); }
+    for (let i=0;i<d.length;i+=4){ d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]]; } rep.ops.push('text contrast boosted'); }
+  if (ops.grey || ops.bw){ for (let i=0;i<d.length;i+=4){ const l=lum(d,i); d[i]=d[i+1]=d[i+2]=l; } if (ops.grey && !ops.bw) rep.ops.push('converted to greyscale'); }
   if (ops.speckles){ // isolated tiny dark specks only: dots of i, full stops and accents sit next to letters and are kept
     const maxA = Math.max(1, Math.round(S.speck*sc*sc)), R = Math.max(2, Math.round(S.iso*sc)), mask = new Uint8Array(W*H);
     for (let i=0;i<W*H;i++) mask[i] = lum(d,i*4) < 140 ? 1 : 0;
@@ -1049,8 +1049,8 @@ function cleanScan(id, ops, strength='gentle', ppi=300){
     for (let y=0;y<H;y++){ const fy=Math.min(gh-1.001, Math.max(0,y/c-.5)), y0=fy|0, ay=fy-y0, y1=Math.min(gh-1,y0+1);
       for (let x=0;x<W;x++){ const fx=Math.min(gw-1.001, Math.max(0,x/c-.5)), x0=fx|0, ax=fx-x0, x1=Math.min(gw-1,x0+1);
         const t=(T[y0*gw+x0]*(1-ax)+T[y0*gw+x1]*ax)*(1-ay)+(T[y1*gw+x0]*(1-ax)+T[y1*gw+x1]*ax)*ay, o=(y*W+x)*4, v=d[o] > t ? 255 : 0; d[o]=d[o+1]=d[o+2]=v; } }
-    rep.mono = true; rep.ops.push('convertido para preto e branco (limiar adaptativo)'); }
-  if (ops.deskew){ const a = skewAngle(id); if (a.ok){ rep.angle = a.deg; rep.ops.push(`inclinação de ${a.deg.toFixed(2)}° corrigida`); } else rep.ops.push('inclinação não corrigida (não detetei linhas de texto com segurança)'); }
+    rep.mono = true; rep.ops.push('converted to black and white (adaptive threshold)'); }
+  if (ops.deskew){ const a = skewAngle(id); if (a.ok){ rep.angle = a.deg; rep.ops.push(`${a.deg.toFixed(2)}° tilt corrected`); } else rep.ops.push('tilt not corrected (no text lines detected reliably)'); }
   return rep;
 }
 // Projection-profile skew estimate on a reduced copy. Positive = text lines go down to the right.
@@ -1066,8 +1066,8 @@ function skewAngle(id){
 }
 
 // ---------------------------------------------------------------- optimisation
-const PRESETS = {screen:{ppi:150, q:.62, label:'Ecrã'}, standard:{ppi:300, q:.76, label:'Impressão normal'}, high:{ppi:400, q:.83, label:'Impressão de alta qualidade'},
-  archival:{ppi:600, q:.88, label:'Arquivo'}, lossless:{ppi:Infinity, q:null, label:'Sem perdas'}};
+const PRESETS = {screen:{ppi:150, q:.62, label:'Screen'}, standard:{ppi:300, q:.76, label:'Normal print'}, high:{ppi:400, q:.83, label:'High-quality print'},
+  archival:{ppi:600, q:.88, label:'Archive'}, lossless:{ppi:Infinity, q:null, label:'Lossless'}};
 const PRINT = {A5:[148,210], A4:[210,297], A3:[297,420], A2:[420,594], Letter:[215.9,279.4], Legal:[215.9,355.6]};
 const uerr = (m) => Object.assign(new Error(m), {user:m});
 // opts: {preset, ppi (custom), print:'orig'|'A4'|…|[wmm,hmm], clean:{ops, strength}|null}
@@ -1075,11 +1075,11 @@ async function optimise(bytes, opts, progress=()=>{}){
   jobBudget(2e9);
   const t0 = Date.now(), lossless = opts.preset==='lossless';
   const clean = opts.clean && Object.values(opts.clean.ops||{}).some(Boolean) ? opts.clean : null;
-  if (lossless && clean) throw uerr('"Sem perdas" não permite limpar digitalizações: a limpeza altera píxeis. Escolhe outra qualidade ou desliga a limpeza.');
-  if (opts.preset==='custom' && !(Number.isFinite(+opts.ppi) && +opts.ppi>=50 && +opts.ppi<=1200)) throw uerr('Os PPI pretendidos têm de estar entre 50 e 1200.');
-  if (Array.isArray(opts.print) && !opts.print.every(v => Number.isFinite(+v) && +v>=20 && +v<=2000)) throw uerr('O tamanho de impressão tem de estar entre 20 e 2000 mm.');
-  const R = await inspect(bytes, {}, p=>progress({...p, phase:'análise'}));
-  if (R.encrypted) throw uerr('Este PDF está cifrado: não o posso reescrever sem perder a proteção.');
+  if (lossless && clean) throw uerr('"Lossless" cannot clean up scans: cleaning changes pixels. Choose another quality or turn cleaning off.');
+  if (opts.preset==='custom' && !(Number.isFinite(+opts.ppi) && +opts.ppi>=50 && +opts.ppi<=1200)) throw uerr('The target PPI must be between 50 and 1200.');
+  if (Array.isArray(opts.print) && !opts.print.every(v => Number.isFinite(+v) && +v>=20 && +v<=2000)) throw uerr('The print size must be between 20 and 2000 mm.');
+  const R = await inspect(bytes, {}, p=>progress({...p, phase:'analysis'}));
+  if (R.encrypted) throw uerr('This PDF is encrypted: I cannot rewrite it without losing the protection.');
   const preset = PRESETS[opts.preset] || PRESETS.standard, target = opts.preset==='custom' ? +opts.ppi : preset.ppi;
   const quality = opts.preset==='custom' ? (target>=500?.88:target>=350?.83:target>=250?.76:.62) : preset.q;
   const doc = await load(bytes), ctx = doc.context, ops = [], skipped = [], warnings = [], changed = [];
@@ -1089,22 +1089,22 @@ async function optimise(bytes, opts, progress=()=>{}){
   const deskew = new Map();
   const imgs = R.images.filter(i=>!i.isSMask); let k=0;
   for (const im of imgs){
-    progress({done:k++, total:imgs.length, msg:`A otimizar imagem ${k} de ${imgs.length}`, phase:'imagens'});
+    progress({done:k++, total:imgs.length, msg:`Optimising image ${k} of ${imgs.length}`, phase:'images'});
     const ref = PDFRef.of(...im.ref.split(' ').slice(0,2).map(Number)), s = ctx.lookup(ref);
     if (lossless){ im.after = {ppi:im.minPpi, kept:true}; continue; }                 // never decoded in lossless mode
-    if (!im.complete){ skipped.push({ref:im.ref, why: im.unknownWhy || 'utilização não determinada'}); im.after = {ppi:im.minPpi, kept:true}; continue; }
+    if (!im.complete){ skipped.push({ref:im.ref, why: im.unknownWhy || 'use not determined'}); im.after = {ppi:im.minPpi, kept:true}; continue; }
     // the most demanding placement decides the pixels needed
     const effNow = Math.min(...im.uses.map(u=>Math.min(im.w/(u.wIn*pscale[u.page]), im.h/(u.hIn*pscale[u.page]))));
     const isScan = !!clean && im.uses.length===1 && im.uses[0].cover>=.6 && R.pages[im.uses[0].page].scanImages===1;
     const wantPpi = im.bpc===1 ? Math.max(target, 300) : target;
-    if (effNow < target*.9) warnings.push(`Imagem ${im.ref}: só ${Math.round(effNow)} PPI no tamanho de impressão escolhido (abaixo dos ${target} pretendidos). Não aumento resolução.`);
+    if (effNow < target*.9) warnings.push(`Image ${im.ref}: only ${Math.round(effNow)} PPI at the chosen print size (below the ${target} targeted). I do not increase resolution.`);
     let ratio = Math.min(1, wantPpi/effNow); const down = ratio < .87; if (!down) ratio = 1;          // below a 13 % gain the resolution is kept
     const tryRecode = !filters(ctx,s).some(x=>IMAGE_ONLY.has(x)) && im.bytes > 40000;
     if (!down && !isScan && !tryRecode){ im.after = {ppi:Math.round(effNow), kept:true}; continue; }
     const tw = Math.max(1, Math.round(im.w*ratio)), th = Math.max(1, Math.round(im.h*ratio));
-    if (isScan && tw*th > MAX_CLEAN_PX){ skipped.push({ref:im.ref, why:`limpeza não feita: ${Math.round(tw*th/1e6)} MP é demasiado para este telemóvel (escolhe uma qualidade mais baixa)`}); }
+    if (isScan && tw*th > MAX_CLEAN_PX){ skipped.push({ref:im.ref, why:`not cleaned: ${Math.round(tw*th/1e6)} MP is too much for this phone (choose a lower quality)`}); }
     const doClean = isScan && tw*th <= MAX_CLEAN_PX;
-    let dec; try { dec = await decodeImage(ctx, s, tw, th); } catch(e){ dec = {skip:'não consegui descodificar ('+(e.message||e)+')'}; }
+    let dec; try { dec = await decodeImage(ctx, s, tw, th); } catch(e){ dec = {skip:'could not decode ('+(e.message||e)+')'}; }
     if (dec.skip){ skipped.push({ref:im.ref, why:dec.skip}); im.after = {ppi:Math.round(effNow), kept:true}; continue; }
     let c, x, id;
     try {
@@ -1113,14 +1113,14 @@ async function optimise(bytes, opts, progress=()=>{}){
       if (doClean){ rep = cleanScan(id, clean.ops, clean.strength, effNow*ratio); x.putImageData(id,0,0); warnings.push(...rep.warnings);
         const pg = im.uses[0].page, P = R.pages[pg];
         if (rep.angle){ if (im.uses[0].upright && im.uses[0].uniform && !Object.keys(P.annots).length && P.visText === 0 && P.paint <= 2 && P.images === 1 && im.uses[0].cover >= .9) deskew.set(pg, rep.angle);
-          else warnings.push(`Página ${pg+1}: não endireitada (tem anotações, texto visível, desenhos, outras imagens, ou a imagem não cobre a página).`); } }
+          else warnings.push(`Page ${pg+1}: not straightened (it has annotations, visible text, drawings, other images, or the image does not cover the page).`); } }
       const st = pixelStats(id.data); let enc, desc;
       if (rep?.mono === true || dec.mono || trulyMono(id.data)){          // explicit B&W, a 1-bit source, or pixels that are already pure black/white
         enc = ctx.flateStream(packMono(id), {Type:'XObject', Subtype:'Image', Width:tw, Height:th, ColorSpace:'DeviceGray', BitsPerComponent:1}); desc = '1-bit';
       } else if (st.lineArt && !dec.jpeg && !doClean){                    // few colours: exact samples, Flate
         const grey = exactGrey(id.data);
         enc = ctx.flateStream(grey ? greyBytes(id) : rgbBytes(id), {Type:'XObject', Subtype:'Image', Width:tw, Height:th, ColorSpace: grey?'DeviceGray':'DeviceRGB', BitsPerComponent:8});
-        desc = down ? 'Flate (reamostrada)' : 'Flate sem perdas';
+        desc = down ? 'Flate (resampled)' : 'Flate lossless';
       } else {
         const docScan = im.uses.some(u=>u.cover>=.6), q = Math.min(.92, quality + (doClean || docScan || st.grey ? .06 : 0));   // page scans (text) get fewer artefacts
         enc = PDFRawStream.of(ctx.obj({Type:'XObject', Subtype:'Image', Width:tw, Height:th, ColorSpace:'DeviceRGB', BitsPerComponent:8, Filter:'DCTDecode'}), await jpegBytes(c, q));
@@ -1129,40 +1129,40 @@ async function optimise(bytes, opts, progress=()=>{}){
       }
       for (const key of ['Intent','Interpolate','Metadata','OC','StructParent','Name']){ const v = s.dict.get(N(key)); if (v) enc.dict.set(N(key), v); }
       enc.dict.set(N('Length'), PDFNumber.of(enc.contents.length));
-      if (!doClean && enc.contents.length >= im.bytes*.97){ skipped.push({ref:im.ref, why:'recomprimir não reduzia o tamanho (mantida)'}); im.after={ppi:Math.round(effNow), kept:true}; continue; }
+      if (!doClean && enc.contents.length >= im.bytes*.97){ skipped.push({ref:im.ref, why:'recompressing did not reduce the size (kept)'}); im.after={ppi:Math.round(effNow), kept:true}; continue; }
       ctx.assign(ref, enc);
       im.after = {ppi:Math.round(effNow*ratio), w:tw, h:th, bytes:enc.contents.length, how:desc, cleaned: rep?.ops || null};
       changed.push(im);
     } finally { if (c){ c.width = c.height = 0; } id = null; }
   }
-  if (changed.length) ops.push(`${changed.length} imagem(ns) otimizadas`);
+  if (changed.length) ops.push(`${changed.length} image(s) optimised`);
   // deskew: at most one rotation per page, of the page content (image and OCR text together), never of the pixels
-  for (const [pg, ang] of deskew){ rotateContent(doc, doc.getPages()[pg], ang); ops.push(`página ${pg+1}: endireitada ${ang.toFixed(2)}° (conteúdo e texto OCR rodam juntos; recortado à área visível original)`); }
-  const dd = await dedupe(doc); if (dd) ops.push(`${dd} imagem(ns)/tipo(s) de letra repetidos juntados (bytes idênticos)`);
-  const sw = sweep(doc); if (sw.aborted) warnings.push(sw.dangling ? `O ficheiro tem ${sw.dangling} referência(s) a objetos inexistentes: por prudência, nenhum objeto foi removido.` : 'Não consegui verificar todos os objetos: nenhum objeto foi removido.'); else if (sw.n) ops.push(`${sw.n} objeto(s) sem uso removidos`);
-  const z = deflateLoose(doc); if (z) ops.push(`${z} stream(s) sem compressão comprimidos sem perdas`);
+  for (const [pg, ang] of deskew){ rotateContent(doc, doc.getPages()[pg], ang); ops.push(`page ${pg+1}: straightened ${ang.toFixed(2)}° (content and OCR text rotate together; cropped to the original visible area)`); }
+  const dd = await dedupe(doc); if (dd) ops.push(`${dd} repeated image(s)/font(s) merged (identical bytes)`);
+  const sw = sweep(doc); if (sw.aborted) warnings.push(sw.dangling ? `The file has ${sw.dangling} reference(s) to missing objects: to be safe, no object was removed.` : 'Could not check every object: no object was removed.'); else if (sw.n) ops.push(`${sw.n} unused object(s) removed`);
+  const z = deflateLoose(doc); if (z) ops.push(`${z} uncompressed stream(s) compressed losslessly`);
   progress({msg:'A gravar', phase:'gravar'});
   const out = await doc.save({useObjectStreams:true});
-  if (R.file.revisions>1) ops.push('ficheiro reescrito por inteiro (as revisões anteriores não foram copiadas)');
+  if (R.file.revisions>1) ops.push('file rewritten in full (earlier revisions were not copied)');
   // ---- verify the copy itself: re-inspect the output and compare its structure with the input
-  progress({msg:'A verificar a cópia', phase:'verificar'});
+  progress({msg:'Checking the copy', phase:'verify'});
   const O = await inspect(out, {});
   const eff = O.images.filter(i=>!i.isSMask && i.minPpi!=null).map(i=>Math.round(Math.min(...i.uses.map(u=>Math.min(i.w/(u.wIn*pscale[u.page]), i.h/(u.hIn*pscale[u.page]))))));
   const cmp = (what, a, b) => ({what, before:a, after:b, ok: JSON.stringify(a)===JSON.stringify(b)});
   const links = r => r.annots.uris.length + r.annots.internalLinks;
-  const verify = [cmp('páginas', R.file.pages, O.file.pages), cmp('rotação das páginas', R.pages.map(p=>p.rotate), O.pages.map(p=>p.rotate)),
-    cmp('área visível (CropBox)', R.pages.map(p=>p.cropBox.map(Math.round)), O.pages.map(p=>p.cropBox.map(Math.round))),
-    cmp('campos de formulário', R.forms.total, O.forms.total), cmp('marcadores', R.outlines, O.outlines), cmp('ligações', links(R), links(O)),
-    cmp('comentários', R.annots.comments, O.annots.comments), cmp('páginas com texto pesquisável', R.summary.searchable, O.summary.searchable),
+  const verify = [cmp('pages', R.file.pages, O.file.pages), cmp('page rotation', R.pages.map(p=>p.rotate), O.pages.map(p=>p.rotate)),
+    cmp('visible area (CropBox)', R.pages.map(p=>p.cropBox.map(Math.round)), O.pages.map(p=>p.cropBox.map(Math.round))),
+    cmp('form fields', R.forms.total, O.forms.total), cmp('bookmarks', R.outlines, O.outlines), cmp('links', links(R), links(O)),
+    cmp('comments', R.annots.comments, O.annots.comments), cmp('pages with searchable text', R.summary.searchable, O.summary.searchable),
     cmp('metadados (Info)', R.info, O.info), cmp('assinaturas', R.forms.signatures.length, O.forms.signatures.length)];
-  if (deskew.size) verify.find(v=>v.what==='páginas com texto pesquisável').note = 'páginas endireitadas: o texto roda com a imagem';
+  if (deskew.size) verify.find(v=>v.what==='pages with searchable text').note = 'straightened pages: the text rotates with the image';
   const res = {bytes: out, stats: {original: bytes.length, optimised: out.length, reduction: 1 - out.length/bytes.length, target: lossless ? null : target, preset: opts.preset,
     print: opts.print || 'orig', effMin: eff.length ? Math.min(...eff) : null, effMax: eff.length ? Math.max(...eff) : null, images: changed.length, imagesTotal: imgs.length,
     ops, skipped, warnings: [...new Set(warnings)], ms: Date.now()-t0, pages: R.file.pages, verify,
     changed: changed.map(i=>({ref:i.ref, from:`${i.w}×${i.h} (${i.minPpi} PPI)`, to:`${i.after.w}×${i.after.h} (${i.after.ppi} PPI)`, how:i.after.how, page:i.uses[0]?.page}))}};
-  if (R.forms.signatures.some(s=>s.signed)) res.stats.warnings.push('As assinaturas digitais deste PDF deixam de ser válidas no ficheiro otimizado.');
-  if (verify.some(v=>!v.ok && !v.note)) res.stats.warnings.push('A estrutura da cópia difere do original nalgum ponto (ver "Verificado na cópia"): confirma antes de usar.');
-  if (out.length >= bytes.length*.99) res.stats.warnings.push(out.length > bytes.length ? 'O ficheiro otimizado é MAIOR que o original: recomendo manter o original.' : 'Quase não há redução: recomendo manter o original.');
+  if (R.forms.signatures.some(s=>s.signed)) res.stats.warnings.push('This PDF\'s digital signatures are no longer valid in the optimised file.');
+  if (verify.some(v=>!v.ok && !v.note)) res.stats.warnings.push('The copy\'s structure differs from the original somewhere (see "Checked in the copy"): check before using it.');
+  if (out.length >= bytes.length*.99) res.stats.warnings.push(out.length > bytes.length ? 'The optimised file is LARGER than the original: I recommend keeping the original.' : 'There is almost no reduction: I recommend keeping the original.');
   return res;
 }
 function rotateContent(doc, pg, deg){ // rotate around the page centre, scaled to stay inside the page, clipped to the original visible area
@@ -1224,43 +1224,43 @@ async function cleanPreview(bytes, pageIndex, clean, maxPx=1400){
 
 // ---------------------------------------------------------------- Markdown report
 function report(R, opt){
-  const L = [], esc = s => String(s ?? 'desconhecido').replace(/\|/g,'\\|').replace(/\n/g,' ');
-  const kb = b => b==null ? 'desconhecido' : b>1e6 ? (b/1048576).toFixed(2)+' MB' : (b/1024).toFixed(1)+' KB';
-  L.push(`# Relatório técnico: ${esc(R.file.name)}`, '', `Gerado pelo PDF Dudu, offline, em ${new Date().toISOString().slice(0,16).replace('T',' ')} UTC.`, '',
-    '> Este relatório pode conter informação confidencial (nomes, títulos, ligações). Confirmados = lidos do ficheiro; inferidos = deduzidos; desconhecido = o motor não consegue determinar.', '');
-  L.push('## Resumo', ...R.recs.map(r=>'- '+r), '');
-  L.push('## Propriedades do ficheiro', '| Campo | Valor |', '|---|---|',
-    `| Nome | ${esc(R.file.name)} |`, `| Tamanho | ${kb(R.file.size)} (${R.file.size} bytes) |`, `| Data do ficheiro (sistema) | ${esc(R.file.fileDate)} |`,
-    `| Versão PDF | ${esc(R.file.version)} |`, `| Páginas | ${R.file.pages} |`, `| Linearizado | ${R.file.linearized?'sim':'não'} |`, `| Revisões (gravações) | ${R.file.revisions} (${R.file.revisionsMethod}) |`,
-    `| Objetos com versões anteriores | ${R.file.redefined ?? 'desconhecido'} |`, `| Idioma | ${esc(R.lang)} |`, `| Identificadores | ${esc(R.ids.join(', ')||null)} |`,
-    `| Cifrado | ${R.encrypted ? `sim (${esc(R.encrypted.filter)} V${R.encrypted.v} R${R.encrypted.r}${R.encrypted.bits?`, ${R.encrypted.bits} bits`:''}); proibido: ${R.encrypted.denied.join(', ')||'nada'}` : 'não'} |`, '');
-  L.push('## Metadados (dentro do PDF)', '| Campo | Info | XMP |', '|---|---|---|');
+  const L = [], esc = s => String(s ?? 'unknown').replace(/\|/g,'\\|').replace(/\n/g,' ');
+  const kb = b => b==null ? 'unknown' : b>1e6 ? (b/1048576).toFixed(2)+' MB' : (b/1024).toFixed(1)+' KB';
+  L.push(`# Technical report: ${esc(R.file.name)}`, '', `Generated by PDF Dudu, offline, on ${new Date().toISOString().slice(0,16).replace('T',' ')} UTC.`, '',
+    '> This report may contain confidential information (names, titles, links). Confirmed = read from the file; inferred = deduced; unknown = the engine cannot determine it.', '');
+  L.push('## Summary', ...R.recs.map(r=>'- '+r), '');
+  L.push('## File properties', '| Field | Value |', '|---|---|',
+    `| Name | ${esc(R.file.name)} |`, `| Size | ${kb(R.file.size)} (${R.file.size} bytes) |`, `| File date (system) | ${esc(R.file.fileDate)} |`,
+    `| PDF version | ${esc(R.file.version)} |`, `| Pages | ${R.file.pages} |`, `| Linearised | ${R.file.linearized?'yes':'no'} |`, `| Revisions (saves) | ${R.file.revisions} (${R.file.revisionsMethod}) |`,
+    `| Objects with earlier versions | ${R.file.redefined ?? 'unknown'} |`, `| Language | ${esc(R.lang)} |`, `| Identifiers | ${esc(R.ids.join(', ')||null)} |`,
+    `| Encrypted | ${R.encrypted ? `yes (${esc(R.encrypted.filter)} V${R.encrypted.v} R${R.encrypted.r}${R.encrypted.bits?`, ${R.encrypted.bits} bits`:''}); not allowed: ${R.encrypted.denied.join(', ')||'nothing'}` : 'no'} |`, '');
+  L.push('## Metadata (inside the PDF)', '| Field | Info | XMP |', '|---|---|---|');
   const X = R.xmp || {};
-  for (const [lab, a, b] of [['Título',R.info.Title,X.title],['Autor',R.info.Author,(X.creator||[]).join('; ')||null],['Assunto',R.info.Subject,X.description],['Palavras-chave',R.info.Keywords,X.keywords],
-    ['Programa de criação',R.info.Creator,X.creatorTool],['Produtor',R.info.Producer,X.producer],['Criado',R.info.CreationDate,X.createDate],['Modificado',R.info.ModDate,X.modifyDate]])
-    L.push(`| ${lab} | ${esc(a)} | ${R.xmp ? esc(b) : '(sem XMP)'} |`);
+  for (const [lab, a, b] of [['Title',R.info.Title,X.title],['Author',R.info.Author,(X.creator||[]).join('; ')||null],['Subject',R.info.Subject,X.description],['Keywords',R.info.Keywords,X.keywords],
+    ['Creator program',R.info.Creator,X.creatorTool],['Producer',R.info.Producer,X.producer],['Created',R.info.CreationDate,X.createDate],['Modified',R.info.ModDate,X.modifyDate]])
+    L.push(`| ${lab} | ${esc(a)} | ${R.xmp ? esc(b) : '(no XMP)'} |`);
   for (const k of R.custom) L.push(`| ${esc(k)} (personalizado) | ${esc(R.info[k])} | |`);
-  if (X.pdfa) L.push('', `Conformidade declarada: ${X.pdfa} (não verificada).`);
-  L.push('', '## Estrutura técnica', `- Páginas: ${R.summary.digital} digitais, ${R.summary.scans} digitalizadas (${R.summary.ocrPages} com camada de OCR), ${R.summary.searchable} com texto pesquisável (inferido).`,
-    `- Tamanho por tipo: imagens ${kb(R.sizes.images)}, tipos de letra ${kb(R.sizes.fonts)}, conteúdo ${kb(R.sizes.content)}, anexos ${kb(R.sizes.attachments)}, metadados ${kb(R.sizes.metadata)}, outros ${kb(R.sizes.other)}.`,
-    `- Formulário: ${R.forms.present ? `${R.forms.total} campos (${Object.entries(R.forms.byType).map(([k,v])=>k+': '+v).join(', ')})${R.forms.xfa?', inclui XFA':''}` : 'não'}.`,
-    `- Assinaturas digitais: ${R.forms.signatures.filter(s=>s.signed).length} (detetadas, não validadas)${R.forms.signatures.filter(s=>s.signed).map(s=>`; ${s.field}: cobre ${s.coverage==='inteiro'?'o ficheiro inteiro':s.coverage==='revisão anterior'?'uma revisão anterior':'— ByteRange inválido'}`).join('')}.`,
-    `- Anexos: ${R.attachments.length}. JavaScript/ações: ${R.scripts.docJs} scripts; ${Object.entries(R.scripts.actions).map(([k,v])=>k+' '+v).join(', ')||'nenhuma ação'}.`,
-    `- Camadas: ${R.layers.total} (${R.layers.hidden.length} escondidas). Marcadores: ${R.outlines?'sim':'não'}. Anotações: ${Object.entries(R.annots.bySub).map(([k,v])=>k+' '+v).join(', ')||'nenhuma'}.`, '');
-  L.push('### Tipos de letra', '| Nome | Tipo | Incorporado | Subconjunto |', '|---|---|---|---|', ...R.fonts.map(f=>`| ${esc(f.name)} | ${esc(f.type)} | ${f.embedded?'sim':f.standard?'não (padrão)':'NÃO'} | ${f.subset?'sim':'não'} |`), '');
-  L.push('### Imagens e resolução efetiva', '| Objeto | Píxeis | Cor | Compressão | Tamanho | PPI efetivo | Páginas |', '|---|---|---|---|---|---|---|',
-    ...R.images.map(i=>`| ${i.ref} | ${i.w}×${i.h} | ${esc(i.cs)}${i.bpc?` ${i.bpc}-bit`:''} | ${esc(i.filter)} | ${kb(i.bytes)} | ${i.minPpi==null?'desconhecido':i.minPpi===i.maxPpi?i.minPpi:`${i.minPpi}–${i.maxPpi}`} | ${[...new Set(i.uses.map(u=>u.page+1))].join(', ')||'?'} |`), '');
-  L.push('### Páginas', '| # | Tamanho | Orientação | Rotação | CropBox ≠ MediaBox | Tipo | Texto visível | Texto invisível |', '|---|---|---|---|---|---|---|---|',
-    ...R.pages.map(p=>`| ${p.n} | ${p.size} (${p.wMm}×${p.hMm} mm) | ${p.orientation} | ${p.rotate}° | ${p.cropDiffers?'sim':'não'} | ${p.kind} | ${p.visText} | ${p.invText} |`), '');
-  L.push('## Privacidade', ...(R.privacy.length ? R.privacy.map(p=>`- **${p.cat}** — ${p.text}${p.values.length?': '+p.values.map(esc).join('; '):''} _(${p.k==='c'?'confirmado':'inferido'})_`) : ['- Nada encontrado.']),
-    '', 'Remover metadados não é o mesmo que apagar conteúdo das páginas (expurgo).', '');
-  L.push('## Histórico e indícios', ...R.forensic.map(f=>`- ${f.level==='warn'?'⚠️ ':''}${f.text}`), '', `_${R.forensicNote}_`, '');
-  if (opt){ const s = opt; L.push('## Otimização', `- Original: ${kb(s.original)} → otimizado: ${kb(s.optimised)} (${(s.reduction*100).toFixed(1)}% ${s.reduction>=0?'menos':'MAIS'}).`,
-    `- Alvo: ${s.target ? s.target+' PPI' : 'sem perdas'}; impressão: ${Array.isArray(s.print)?s.print.join('×')+' mm':s.print==='orig'?'tamanho original':s.print}. Resolução efetiva resultante: ${s.effMin??'—'}–${s.effMax??'—'} PPI.`,
-    `- Imagens otimizadas: ${s.images} de ${s.imagesTotal}. Operações: ${s.ops.join('; ')||'nenhuma'}.`, ...s.skipped.map(k=>`- Mantida ${k.ref}: ${k.why}`), ...s.warnings.map(w=>'- ⚠️ '+w),
-    ...(s.verify||[]).map(v=>`- Verificado na cópia — ${v.what}: ${v.ok?'igual':'DIFERENTE'}${v.note?` (${v.note})`:''}`), '',
-    'A resolução escolhida é um alvo, não uma garantia de qualidade percebida.', ''); }
-  if (R.limits.length) L.push('## Limitações desta análise', ...R.limits.map(l=>'- '+l), '');
+  if (X.pdfa) L.push('', `Declared conformance: ${X.pdfa} (not verified).`);
+  L.push('', '## Technical structure', `- Pages: ${R.summary.digital} digital, ${R.summary.scans} scanned (${R.summary.ocrPages} with an OCR layer), ${R.summary.searchable} with searchable text (inferred).`,
+    `- Size by type: images ${kb(R.sizes.images)}, fonts ${kb(R.sizes.fonts)}, content ${kb(R.sizes.content)}, attachments ${kb(R.sizes.attachments)}, metadata ${kb(R.sizes.metadata)}, other ${kb(R.sizes.other)}.`,
+    `- Form: ${R.forms.present ? `${R.forms.total} fields (${Object.entries(R.forms.byType).map(([k,v])=>k+': '+v).join(', ')})${R.forms.xfa?', includes XFA':''}` : 'no'}.`,
+    `- Digital signatures: ${R.forms.signatures.filter(s=>s.signed).length} (detected, not validated)${R.forms.signatures.filter(s=>s.signed).map(s=>`; ${s.field}: covers ${s.coverage==='whole'?'the whole file':s.coverage==='earlier'?'an earlier revision':'— invalid ByteRange'}`).join('')}.`,
+    `- Attachments: ${R.attachments.length}. JavaScript/actions: ${R.scripts.docJs} scripts; ${Object.entries(R.scripts.actions).map(([k,v])=>k+' '+v).join(', ')||'no actions'}.`,
+    `- Layers: ${R.layers.total} (${R.layers.hidden.length} hidden). Bookmarks: ${R.outlines?'yes':'no'}. Annotations: ${Object.entries(R.annots.bySub).map(([k,v])=>k+' '+v).join(', ')||'none'}.`, '');
+  L.push('### Fonts', '| Name | Type | Embedded | Subset |', '|---|---|---|---|', ...R.fonts.map(f=>`| ${esc(f.name)} | ${esc(f.type)} | ${f.embedded?'yes':f.standard?'no (standard)':'NO'} | ${f.subset?'yes':'no'} |`), '');
+  L.push('### Images and effective resolution', '| Object | Pixels | Colour | Compression | Size | Effective PPI | Pages |', '|---|---|---|---|---|---|---|',
+    ...R.images.map(i=>`| ${i.ref} | ${i.w}×${i.h} | ${esc(i.cs)}${i.bpc?` ${i.bpc}-bit`:''} | ${esc(i.filter)} | ${kb(i.bytes)} | ${i.minPpi==null?'unknown':i.minPpi===i.maxPpi?i.minPpi:`${i.minPpi}–${i.maxPpi}`} | ${[...new Set(i.uses.map(u=>u.page+1))].join(', ')||'?'} |`), '');
+  L.push('### Pages', '| # | Size | Orientation | Rotation | CropBox ≠ MediaBox | Type | Visible text | Invisible text |', '|---|---|---|---|---|---|---|---|',
+    ...R.pages.map(p=>`| ${p.n} | ${p.size} (${p.wMm}×${p.hMm} mm) | ${p.orientation} | ${p.rotate}° | ${p.cropDiffers?'yes':'no'} | ${p.kind} | ${p.visText} | ${p.invText} |`), '');
+  L.push('## Privacy', ...(R.privacy.length ? R.privacy.map(p=>`- **${p.cat}** — ${p.text}${p.values.length?': '+p.values.map(esc).join('; '):''} _(${p.k==='c'?'confirmed':'inferred'})_`) : ['- Nothing found.']),
+    '', 'Removing metadata is not the same as deleting page content (redaction).', '');
+  L.push('## History and clues', ...R.forensic.map(f=>`- ${f.level==='warn'?'⚠️ ':''}${f.text}`), '', `_${R.forensicNote}_`, '');
+  if (opt){ const s = opt; L.push('## Optimisation', `- Original: ${kb(s.original)} → optimised: ${kb(s.optimised)} (${(s.reduction*100).toFixed(1)}% ${s.reduction>=0?'smaller':'LARGER'}).`,
+    `- Target: ${s.target ? s.target+' PPI' : 'lossless'}; print: ${Array.isArray(s.print)?s.print.join('×')+' mm':s.print==='orig'?'original size':s.print}. Resulting effective resolution: ${s.effMin??'—'}–${s.effMax??'—'} PPI.`,
+    `- Images optimised: ${s.images} of ${s.imagesTotal}. Operations: ${s.ops.join('; ')||'none'}.`, ...s.skipped.map(k=>`- Kept ${k.ref}: ${k.why}`), ...s.warnings.map(w=>'- ⚠️ '+w),
+    ...(s.verify||[]).map(v=>`- Checked in the copy — ${v.what}: ${v.ok?'same':'DIFFERENT'}${v.note?` (${v.note})`:''}`), '',
+    'The chosen resolution is a target, not a guarantee of perceived quality.', ''); }
+  if (R.limits.length) L.push('## Limits of this analysis', ...R.limits.map(l=>'- '+l), '');
   return L.join('\n');
 }
 

@@ -33,7 +33,7 @@ function applyForm(lib, si, form, flatten, font){
           const fa = f0.acroForm.dict.lookup(PDFLib.PDFName.of('Fields')); if (fa){ for (let i=fa.size()-1;i>=0;i--) if (fa.get(i)===fl.ref || fa.get(i)?.toString()===fl.ref.toString()) fa.remove(i); }
           for (const pg of lib.getPages()){ pg.node.removeAnnot(fl.ref); for (const w of ws){ const r = lib.context.getObjectRef(w.dict); if (r) pg.node.removeAnnot(r); } } }
         f0.flatten(); }
-      catch { failed.push('(achatar o formulário)'); } } }
+      catch { failed.push('(flattening the form)'); } } }
   if (failed.length) throw err('formerr', {fields:failed});
 }
 

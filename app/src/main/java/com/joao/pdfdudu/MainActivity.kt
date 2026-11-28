@@ -144,7 +144,7 @@ class MainActivity : Activity() {
                 alive = false
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
-                Toast.makeText(this@MainActivity, "O editor reiniciou. O trabalho não guardado pode ser recuperado.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "The editor restarted. Unsaved work can be recovered.", Toast.LENGTH_LONG).show()
                 recreate()
                 return true
             }
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                             val chooser = Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
                                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
-                            }, "Escolher imagem")
+                            }, "Choose image")
                             if (camera != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
                             startActivityForResult(chooser, REQ_OPEN)
                         }
@@ -292,10 +292,10 @@ class MainActivity : Activity() {
             if (answered || isFinishing) return@Runnable
             answered = true
             AlertDialog.Builder(this)
-                .setTitle("Sair sem guardar?")
-                .setMessage("As alterações não guardadas ficam como rascunho e podes recuperá-las ao voltar.")
-                .setPositiveButton("Sair") { _, _ -> finish() }
-                .setNegativeButton("Cancelar", null)
+                .setTitle("Leave without saving?")
+                .setMessage("Unsaved changes are kept as a draft and you can recover them when you come back.")
+                .setPositiveButton("Leave") { _, _ -> finish() }
+                .setNegativeButton("Stay", null)
                 .show()
         }
         if (!alive) { finish(); return }
@@ -358,9 +358,9 @@ class MainActivity : Activity() {
                 main.post { if (pendingOpen == uri) pendingOpen = null }
                 null
             } catch (e: IllegalArgumentException) {
-                if (e.message == "too big") "O ficheiro é demasiado grande (máximo 100 MB)" else "Não consegui abrir o ficheiro"
+                if (e.message == "too big") "The file is too large (at most 100 MB)" else "Could not open the file"
             } catch (e: Exception) {
-                "Não consegui abrir o ficheiro"
+                "Could not open the file"
             }
             if (msg != null) main.post { if (alive) Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
         }
@@ -559,10 +559,10 @@ class MainActivity : Activity() {
         }
     }
     private fun saveMessage(r: String) = when (r) {
-        "saved" -> "Guardado"; "saved_unverified" -> "Gravado, mas o destino não deixou confirmar o conteúdo"
-        "exists" -> "Não gravei: o ficheiro escolhido já existe"; "unprovable" -> "Não gravei: não consegui confirmar que o destino estava vazio"
-        "partial" -> "A gravação falhou a meio: o ficheiro no destino pode estar incompleto"
-        else -> "Não foi possível guardar" }
+        "saved" -> "Saved"; "saved_unverified" -> "Saved, but the destination did not let me confirm its contents"
+        "exists" -> "Not saved: the chosen file already exists"; "unprovable" -> "Not saved: could not confirm the destination was empty"
+        "partial" -> "Saving failed halfway: the file at the destination may be incomplete"
+        else -> "Could not save" }
     private fun sha256(input: InputStream): String = input.use { i -> val md = MessageDigest.getInstance("SHA-256"); val buf = ByteArray(64 * 1024)
         while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) }; md.digest().joinToString("") { "%02x".format(it) } }
 
@@ -575,15 +575,15 @@ class MainActivity : Activity() {
 
     private fun shareFile(name: String, file: File) {
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.files", file) }.getOrNull()
-        if (uri == null) { Toast.makeText(this, "Não consegui preparar o ficheiro", Toast.LENGTH_LONG).show(); return }
+        if (uri == null) { Toast.makeText(this, "Could not prepare the file", Toast.LENGTH_LONG).show(); return }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mimeFor(name)
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri(name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching { startActivity(Intent.createChooser(send, "Partilhar PDF")) }
-            .onFailure { Toast.makeText(this, "Não há nenhuma app para partilhar", Toast.LENGTH_LONG).show() }
+        runCatching { startActivity(Intent.createChooser(send, "Share PDF")) }
+            .onFailure { Toast.makeText(this, "There is no app to share with", Toast.LENGTH_LONG).show() }
     }
 
     private fun printFile(name: String, file: File, dir: File, pageCount: Int) {
@@ -591,7 +591,7 @@ class MainActivity : Activity() {
             (getSystemService(PRINT_SERVICE) as PrintManager).print(name.removeSuffix(".pdf"), PdfPrintAdapter(name, file, dir, pageCount), null)
         } catch (e: Exception) {
             dir.deleteRecursively()
-            Toast.makeText(this, "Não consegui abrir a impressão", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Could not open printing", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -691,7 +691,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openReleases() {
             main.post { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)).addCategory(Intent.CATEGORY_BROWSABLE)) }
-                .onFailure { Toast.makeText(this@MainActivity, "Não encontrei um browser para abrir a página", Toast.LENGTH_LONG).show() } }
+                .onFailure { Toast.makeText(this@MainActivity, "Could not find a browser to open the page", Toast.LENGTH_LONG).show() } }
         }
 
         @JavascriptInterface
@@ -718,7 +718,7 @@ class MainActivity : Activity() {
                 val file = decodeLimited(base64, MAX_BYTES)?.let { b -> runCatching { File(dir, "data.bin").apply { writeBytes(b) } }.getOrNull() }
                 main.post {
                     if (!alive) { dir.deleteRecursively(); return@post }
-                    if (file == null) { dir.deleteRecursively(); Toast.makeText(this@MainActivity, "Não consegui preparar a impressão", Toast.LENGTH_LONG).show(); return@post }
+                    if (file == null) { dir.deleteRecursively(); Toast.makeText(this@MainActivity, "Could not prepare printing", Toast.LENGTH_LONG).show(); return@post }
                     printFile(name, file, dir, pageCount)
                 }
             }
@@ -761,7 +761,7 @@ class MainActivity : Activity() {
                 val file = runCatching { File(jobDir("share"), name).apply { writeBytes(decodeLimited(base64, MAX_BYTES) ?: error("bad")) } }.getOrNull()
                 main.post {
                     if (!alive) return@post
-                    if (file == null) Toast.makeText(this@MainActivity, "Não consegui preparar o ficheiro", Toast.LENGTH_LONG).show() else shareFile(name, file)
+                    if (file == null) Toast.makeText(this@MainActivity, "Could not prepare the file", Toast.LENGTH_LONG).show() else shareFile(name, file)
                 }
             }
         }
@@ -794,7 +794,7 @@ class MainActivity : Activity() {
                 (pageCount > 0 && (0 until pageCount).all { i -> pages.any { it.start <= i && i <= it.end } })
             if (!all) {
                 runCatching { destination.close() }
-                callback.onWriteFailed("Para imprimir só algumas páginas, usa Páginas → Selecionar → Imprimir.")
+                callback.onWriteFailed("To print only some pages, use Pages → Select → Print.")
                 return
             }
             io.execute {
