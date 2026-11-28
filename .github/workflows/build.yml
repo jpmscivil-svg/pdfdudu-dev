@@ -15,7 +15,7 @@ permissions:
 # (String comparison in these expressions ignores case.)
 
 concurrency:
-  group: release
+  group: build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
