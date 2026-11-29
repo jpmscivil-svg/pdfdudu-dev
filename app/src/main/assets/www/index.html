@@ -99,6 +99,8 @@ nav::-webkit-scrollbar{display:none}
 nav.fade{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent);mask-image:linear-gradient(90deg,#000 86%,transparent)}
 nav button{flex:0 0 calc(100% / 7);scroll-snap-align:start;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600;color:var(--barMut);min-height:54px;min-width:0;padding:4px 0}
 nav button[hidden]{display:none}
+/* Wide windows (Windows app, tablets, landscape): every tool at a fixed width, centred while they fit */
+@media (min-width:760px){nav{justify-content:safe center}nav button{flex:0 0 88px}}
 nav .sep{flex:0 0 1px;margin:10px 4px;background:var(--barMut);opacity:.35}
 nav button.on{color:var(--acc);background:#ffffff14}
 #toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;text-align:center}

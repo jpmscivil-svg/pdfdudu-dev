@@ -175,9 +175,14 @@ jobs:
           name: android-gate-${{ matrix.api }}
           path: gate-results/
 
-  # Fails closed: published only if the tests, the signed build and every emulator gate passed for this same commit.
+  # The Windows app (desktop/): build, no-networking check and smoke test on real Windows
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
+  # Fails closed: published only if the tests, the signed build, every emulator gate and the Windows build
+  # and smoke test passed for this same commit.
   publish:
-    needs: [build, android-gate]
+    needs: [build, android-gate, desktop]
     if: github.repository != 'jpmscivil-svg/PDFDuDu' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -185,6 +190,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: PDFDudu
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDFDudu-Windows
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,6 +201,10 @@ jobs:
           N=$((GITHUB_RUN_NUMBER + BUILD_OFFSET)); TAG="v1.0.$N"
           V=$(sed -n 's/^val appVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists; not overwriting."; exit 0; fi
-          gh release create "$TAG" PDFDudu.apk PDFDudu.apk.sha256 --target "$GITHUB_SHA" \
-            --title "PDF Dudu $V (build $N)" \
-            --notes "Download PDFDudu.apk on your Android phone and open it to install. It updates the existing app and keeps your settings. Signing certificate SHA-256: 6dcd89d070c51adcfd01b229583df3264c2acceae9769ec10212f243440420a8" --latest
+          test -s PDFDudu-Setup.exe && test -s PDFDudu-portable.exe
+          printf '%s\n' \
+            "**Android:** download PDFDudu.apk on your phone and open it to install. It updates the existing app and keeps your settings. Signing certificate SHA-256: 6dcd89d070c51adcfd01b229583df3264c2acceae9769ec10212f243440420a8" \
+            "" \
+            "**Windows 10/11:** download PDFDudu-Setup.exe and run it (no administrator rights needed; it updates an earlier version). The installer is not code-signed, so the first time Windows may show \"Windows protected your PC\": choose More info, then Run anyway. PDFDudu-portable.exe runs without installing." > notes.md
+          gh release create "$TAG" PDFDudu.apk PDFDudu.apk.sha256 PDFDudu-Setup.exe PDFDudu-Setup.exe.sha256 PDFDudu-portable.exe PDFDudu-portable.exe.sha256 \
+            --target "$GITHUB_SHA" --title "PDF Dudu $V (build $N)" --notes-file notes.md --latest

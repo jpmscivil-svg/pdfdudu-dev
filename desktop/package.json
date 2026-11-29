@@ -1,0 +1,6 @@
+{
+  "name": "pdfdudu-desktop",
+  "private": true,
+  "scripts": { "prepare-dist": "node prepare.mjs" },
+  "devDependencies": { "@tauri-apps/cli": "2.13.0" }
+}
