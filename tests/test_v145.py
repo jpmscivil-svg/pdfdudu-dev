@@ -90,7 +90,13 @@ def test_highlight_missing_is_caught_and_correct_save_passes(web, tmp_path):
 
 def test_image_missing_is_caught_and_correct_save_passes(web, files, tmp_path):
     a = web; path = _two_pages(tmp_path); a.open(path); a.tool("img"); b = a.page_box(0)
-    with a.pg.expect_file_chooser() as fc: a.pg.mouse.click(b["x"] + b["width"] * 0.3, b["y"] + b["height"] * 0.3)
+    for attempt in range(3):  # the tap can land before the page is ready on a slow runner; retry the real tap
+        try:
+            with a.pg.expect_file_chooser(timeout=8000) as fc: a.pg.mouse.click(b["x"] + b["width"] * 0.3, b["y"] + b["height"] * 0.3)
+            break
+        except Exception:
+            if attempt == 2: raise
+            b = a.page_box(0)
     fc.value.set_files(str(files / "photo.jpg")); a.pg.wait_for_function("__dudu.S.pages[0].ann.some(x=>x.t==='img')", timeout=15000)
     a.pg.click("#bSave"); _, good = a.saved(1); a.idle()
     assert _verify(a, good)["ok"]
