@@ -1,0 +1,83 @@
+name: Windows app
+
+# PDF Dudu for Windows (desktop/). Called by build.yml on every push, so a release only happens if this passed
+# too; pushes to wip/** run it alone. Fails closed: no installer unless the build has no networking code and
+# the smoke test passed on real Windows (open from the command line, save + replace, OCR, no internet).
+on:
+  workflow_call:
+  push:
+    branches: ['wip/**']
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.repository != 'jpmscivil-svg/PDFDuDu'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build number
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Prepare the web app
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund && node prepare.mjs
+
+      # The Windows counterpart of the Android INTERNET-permission check: no HTTP client in the app at all
+      - name: No networking code
+        working-directory: desktop/src-tauri
+        run: |
+          cargo tree -e normal --target x86_64-pc-windows-msvc --prefix none | sort -u > deps.txt
+          if grep -Ei '^(reqwest|hyper|ureq|curl|isahc|attohttpc|tauri-plugin-(http|updater|websocket|upload)) ' deps.txt; then
+            echo "A networking crate is in the Windows app"; exit 1; fi
+          echo "$(wc -l < deps.txt) crates, none for networking"
+
+      - name: Build installer
+        working-directory: desktop
+        run: |
+          npx tauri build --config src-tauri/tauri.version.json
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe ../out/PDFDudu-Setup.exe
+          cp src-tauri/target/release/PDFDudu.exe ../out/PDFDudu-portable.exe
+          cd ../out && sha256sum PDFDudu-Setup.exe > PDFDudu-Setup.exe.sha256 && sha256sum PDFDudu-portable.exe > PDFDudu-portable.exe.sha256 && ls -l
+
+      # Same code plus test hooks (feature "selftest"); built after the release files were copied out
+      - name: Build smoke-test app
+        working-directory: desktop
+        run: npx tauri build --no-bundle --features selftest --config src-tauri/tauri.version.json
+
+      - name: Windows OCR language
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-WindowsCapability -Online -Name 'Language.OCR*' | Format-Table Name, State
+          $c = Get-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0'
+          if ($c.State -ne 'Installed') { Add-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0' | Out-Host }
+
+      - name: Smoke test on Windows
+        run: |
+          set -euo pipefail
+          T=$(cygpath -u "$RUNNER_TEMP")
+          cp desktop/dist/sample.pdf "$T/input.pdf"
+          sha256sum "$T/input.pdf" > "$T/input.sha"
+          export PDFDUDU_SELFTEST="$RUNNER_TEMP\\st.json" PDFDUDU_SELFTEST_SAVE="$RUNNER_TEMP\\saved.pdf"
+          timeout 180 desktop/src-tauri/target/release/PDFDudu.exe "$RUNNER_TEMP\\input.pdf" || echo "exit $?"
+          cat "$T/st.json"; echo
+          sha256sum -c "$T/input.sha"
+          pip install -q pypdf
+          python desktop/check_selftest.py "$T/st.json" "$T/saved.pdf"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFDudu-Windows
+          path: out/

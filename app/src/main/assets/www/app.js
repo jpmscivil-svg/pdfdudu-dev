@@ -52,12 +52,14 @@ async function exclusive(kind, fn){
 }
 const runOrQueue = fn => op ? later.push(fn) : fn();
 
-// ---------- Android bridge ----------
-const AB = window.AndroidBridge;
+// ---------- native bridge: the Android app, or the Windows app (desktop.js, same methods) ----------
+const AB = window.AndroidBridge || window.DesktopBridge;
 // What this phone offers (Android version, Android's own PDF editing, binary channel); nothing is assumed
 const CAPS = (() => { try { return JSON.parse(AB?.caps?.() || '{}') || {}; } catch { return {}; } })();
 // Binary channel: files go to Android as ArrayBuffer chunks with a SHA-256 the phone checks, never as
 // base64 strings (a third bigger, plus a copy in each runtime). Older WebViews fall back to base64.
+const WIN = CAPS.platform==='windows', SYS = WIN ? 'Windows' : 'Android';
+const canPrint = () => !!AB?.print || !!CAPS.webPrint;
 const BIN = CAPS.bin && window.AndroidBin ? window.AndroidBin : null, CHUNK = 4<<20;
 const binWait=new Map(); let binQ=Promise.resolve();
 if (BIN) BIN.onmessage = e => { let m; try { m=JSON.parse(e.data); } catch { return; } binWait.get(m.id)?.(m); };
@@ -95,15 +97,44 @@ function sendBin(kind, id, bytes, meta={}){
 }
 const saveWait=new Map();
 window.__saveDone = (id, r) => { const w=saveWait.get(id); if (!w) return; saveWait.delete(id);
-  r==='saved' || r==='saved_unverified' ? w.res({status:'saved', unverified: r==='saved_unverified'}) : w.rej({code: {cancelled:'declined', busy:'rate_limited', mismatch:'mismatch', exists:'exists', unprovable:'unprovable', partial:'partial'}[r] || 'error'}); };
+  r==='saved' || r==='saved_unverified' ? w.res({status:'saved', unverified: r==='saved_unverified'}) : w.rej({code: {cancelled:'declined', busy:'rate_limited', mismatch:'mismatch', exists:'exists', unprovable:'unprovable', partial:'partial', locked:'locked'}[r] || 'error'}); };
 if (AB) dl = {save: async ({filename, data}) => {
   const u8=new Uint8Array(await data.arrayBuffer()), id=uid('w');
   return new Promise((res,rej) => { saveWait.set(id,{res,rej});
-    if (BIN) sendBin('save', id, u8, {filename}).catch(e=>{ if (saveWait.delete(id)) rej({code: e?.code==='unknown' ? 'unknown' : 'error'}); });
+    if (AB.saveBytes) AB.saveBytes(id, filename, u8);
+    else if (BIN) sendBin('save', id, u8, {filename}).catch(e=>{ if (saveWait.delete(id)) rej({code: e?.code==='unknown' ? 'unknown' : 'error'}); });
     else try { AB.save(id, filename, b64of(u8)); } catch(e){ saveWait.delete(id); rej({code:'error'}); } });
 }};
 // Share and print: binary when possible
+// Windows: the checked file is printed through the app engine's own print dialog (printers and "Microsoft Print
+// to PDF"). Every page is drawn at up to 300 PPI on paper of its own size; only those pages are printed.
+let printArea=null;
+function printCleanup(){ if (!printArea) return; printArea.querySelectorAll('img').forEach(i=>URL.revokeObjectURL(i.src)); printArea.remove(); printArea=null; }
+async function webPrint(bytes){
+  printCleanup(); busy(true, 'Preparing to print…');
+  const d=await pdfjsLib.getDocument({data:bytes.slice(), isEvalSupported:false}).promise;
+  try {
+    const area=document.createElement('div'); area.id='printArea'; const css=[], sizes=new Map();
+    for (let i=1;i<=d.numPages;i++){
+      busy(true, `Preparing to print… page ${i} of ${d.numPages}`);
+      const pg=await d.getPage(i), v1=pg.getViewport({scale:1}), sc=Math.min(300/72, Math.sqrt(12e6/(v1.width*v1.height))), vp=pg.getViewport({scale:sc});
+      const c=document.createElement('canvas'); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+      const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+      await pg.render({canvasContext:ctx, viewport:vp, intent:"print", annotationMode:pdfjsLib.AnnotationMode.ENABLE_STORAGE}).promise; pg.cleanup();
+      const wmm=+(v1.width*25.4/72).toFixed(2), hmm=+(v1.height*25.4/72).toFixed(2), key=wmm+'x'+hmm;
+      if (!sizes.has(key)){ const n='pp'+sizes.size; sizes.set(key,n); css.push(`@page ${n}{size:${wmm}mm ${hmm}mm;margin:0}#printArea .${n}{page:${n};width:${wmm}mm;height:${hmm}mm}`); }
+      const box=document.createElement('div'); box.className='pp '+sizes.get(key); box.dataset.w=wmm; box.dataset.h=hmm;
+      const img=document.createElement('img'); img.alt=''; img.src=URL.createObjectURL(await new Promise(r=>c.toBlob(r,'image/png')));
+      c.width=c.height=0; box.append(img); area.append(box); await img.decode().catch(()=>{});
+    }
+    const st=document.createElement('style'); st.textContent='@media screen{#printArea{display:none}}@media print{body>*:not(#printArea){display:none!important}#printArea{display:block}#printArea .pp{overflow:hidden;break-after:page}#printArea img{display:block;width:100%;height:100%}}'+css.join('');
+    area.prepend(st); document.body.append(area); printArea=area;
+  } finally { d.destroy(); busy(false); }
+  addEventListener('afterprint', printCleanup, {once:true});
+  window.print();
+}
 async function handOver(how, fn, bytes, pages){
+  if (how==='print' && !AB?.print) return webPrint(bytes);
   if (BIN) return sendBin(how, uid(how[0]), bytes, {filename:fn, pages});
   how==='share' ? AB.share(fn, b64of(bytes)) : AB.print(fn, b64of(bytes), pages);
 }
@@ -683,7 +714,7 @@ function gbar(){
   lab(g,`${n} sel.`);
   g.append(btn(n===S.pages.length?'None':'All','',()=>{ S.gsel = n===S.pages.length ? new Set() : new Set(S.pages.map(p=>p.id)); gbar(); markSel(); }));
   const acts=[btn('Extract','',()=>extractSel('save'))];
-  if (AB?.print) acts.push(btn('Print','',()=>extractSel('print')));
+  if (canPrint()) acts.push(btn('Print','',()=>extractSel('print')));
   acts.push(btn('Rotate','',()=>bulk('o')), btn('Delete','red',()=>bulk('d')));
   acts.forEach(b=>{ b.disabled=!n; g.append(b); });
 }
@@ -1066,8 +1097,8 @@ function deliver(P, fn, how, partial){ return exclusive(how, async cur => {
     if (how==='share' || how==='print'){   // sharing doesn't count as saved
       try { await handOver(how, fn, out.bytes, P.length); if (how==='share' && note) toast('Done'+note); }
       catch(e){ console.error(e);   // after commit the chooser or print job may already be open: say so, never retry by ourselves (S-02)
-        if (e?.code==='unknown') info(how==='share' ? 'Not sure the share opened' : 'Not sure printing started', 'Android received the file but did not confirm the rest. The '+(how==='share' ? 'share sheet' : 'print job')+' may already be open: check before trying again. I did not repeat anything.');
-        else info(how==='share' ? 'Could not share' : 'Could not print', 'The file did not reach Android intact, so it was not used. You can try again.'); }
+        if (e?.code==='unknown') info(how==='share' ? 'Not sure the share opened' : 'Not sure printing started', SYS+' received the file but did not confirm the rest. The '+(how==='share' ? 'share sheet' : 'print job')+' may already be open: check before trying again. I did not repeat anything.');
+        else info(how==='share' ? 'Could not share' : 'Could not print', 'The file did not reach '+SYS+' intact, so it was not used. You can try again.'); }
       return; }
     try {
       const sv = await dl.save({filename:fn, data:new Blob([out.bytes])});
@@ -1082,8 +1113,9 @@ function deliver(P, fn, how, partial){ return exclusive(how, async cur => {
       if (e?.code==='mismatch') return info('The saved file is different', 'I read the file at the destination and it is not what the app wrote. Save again, preferably somewhere else. The draft is still kept.');
       if (e?.code==='exists') return info('Not saved over an existing file', 'The chosen file already exists. To avoid damaging it, I wrote nothing: save under another name.');
       if (e?.code==='unprovable') return info('Not saved', `The chosen location does not let me confirm that "${fn}" is empty, so I wrote nothing (I could damage a file that was already there). The draft is still kept: save somewhere else, for example the phone's Downloads folder.`);
+      if (e?.code==='locked') return info('Not saved', `Windows would not let me write "${fn}" there: the file may be open in another program, read-only, or in a protected folder. Nothing was changed. Close it in the other program, or save under another name or folder. The draft is still kept.`);
       if (e?.code==='partial') return info('Saving failed halfway', 'The file at the destination may be incomplete (I did not delete it, because it might not be ours). The draft is still kept: save again.');
-      if (e?.code==='unknown') return info('Not sure it saved', 'Android accepted the file, but I did not get confirmation that it finished. Check the destination; the document stays marked as unsaved and the draft is kept.');
+      if (e?.code==='unknown') return info('Not sure it saved', SYS+' accepted the file, but I did not get confirmation that it finished. Check the destination; the document stays marked as unsaved and the draft is kept.');
       info('Could not save', 'The file was not saved. The original was not changed.');
     }
   } finally { $('bSave').disabled=false; }
@@ -1304,7 +1336,8 @@ function ocrImage(jpg){ return new Promise((resolve,reject)=>{
   const finish=(ok,v)=>{ clearTimeout(timer); ocrWait.delete(id); ok ? resolve(v) : reject(v); };
   timer=setTimeout(()=>finish(false, new Error('ocr_timeout')), window.__ocrTimeout || 60000);
   ocrWait.set(id,{res:v=>finish(true,v), rej:e=>finish(false,e)});
-  if (BIN) sendBin('ocr', id, jpg).catch(e=>finish(false,e));
+  if (AB.ocrBytes) AB.ocrBytes(id, jpg);
+  else if (BIN) sendBin('ocr', id, jpg).catch(e=>finish(false,e));
   else try { AB.ocr(id, b64of(jpg)); } catch(e){ finish(false,e); }
 }); }
 // The page is read as it looks on screen: covered areas are painted first, so OCR can never
@@ -1349,13 +1382,13 @@ async function runOcr(){ const r = await exclusive('ocr', async () => {
   } catch(e){
     console.error(e); stopped=true;
     const m=e.message||'';
-    info('Recognition stopped', /busy/.test(m) ? 'The previous recognition is still finishing on the phone. Try again shortly.' : /model_downloading|download/i.test(m) ? 'Google Play is downloading OCR to the phone (needs internet this once). Try again in a minute.'
-      : /unavailable/i.test(m) ? 'Google OCR is not available on this phone.'
+    info('Recognition stopped', /busy/.test(m) ? 'The previous recognition is still finishing. Try again shortly.' : /model_downloading|download/i.test(m) ? 'Google Play is downloading OCR to the phone (needs internet this once). Try again in a minute.'
+      : /unavailable/i.test(m) ? (WIN ? 'Windows text recognition is not installed. In Windows Settings, go to Time & language > Language & region, open your language\'s options and add "Optical character recognition".' : 'Google OCR is not available on this phone.')
       : /timeout/i.test(m) ? 'Recognition took too long. The earlier pages are done.'
       : 'Could not recognise the text on this page. The earlier ones are done.');
   }
   if (!ok){ S.hist.pop(); updUndo(); }   // nothing recognised: no empty undo step
-  if (!ok && empty) info('No text found', 'If this is the first time you use OCR, Google Play may still be downloading it. Try again in a minute.');
+  if (!ok && empty) info('No text found', WIN ? 'Windows found no text on these pages. Text recognition reads the languages installed in Windows.' : 'If this is the first time you use OCR, Google Play may still be downloading it. Try again in a minute.');
   searchChanged();
   return {ok, empty, embedded, stopped};
 });
@@ -1433,7 +1466,7 @@ const RELEASES='https://github.com/jpmscivil-svg/pdfdudu-dev/releases/latest';
 const appVersion = () => { try { return AB?.version?.() || ''; } catch { return ''; } };
 async function about(){
   const v=appVersion();
-  const k=await ask('PDF Dudu', `Installed version: ${v || 'unknown (not on Android)'}.\nThe app has no internet access, so it does not look for updates by itself: the button opens the releases page in the browser, where you can see the latest one.`,
+  const k=await ask('PDF Dudu', `Installed version: ${v || 'unknown (not the installed app)'}.\nThe app has no internet access, so it does not look for updates by itself: the button opens the releases page in the browser, where you can see the latest one.`,
     [['Check for a new version','Opens the releases page in the browser',true]]);
   if (k===0){ if (AB?.openReleases) AB.openReleases(); else window.open(RELEASES, '_blank', 'noopener'); }
 }
@@ -1455,7 +1488,7 @@ const ACTS={
 };
 document.querySelectorAll('#tools button[data-a]').forEach(b=>{
   if (b.dataset.a==='ocr') b.hidden = !AB?.ocr;
-  if (b.dataset.a==='print') b.hidden = !AB?.print;
+  if (b.dataset.a==='print') b.hidden = !canPrint();
   b.onclick = () => ACTS[b.dataset.a]();
 });
 { const nav=$('tools'), fade=()=>nav.classList.toggle('fade', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
