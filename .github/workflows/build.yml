@@ -192,7 +192,7 @@ jobs:
         run: |
           N=$((GITHUB_RUN_NUMBER + BUILD_OFFSET)); TAG="v1.0.$N"
           V=$(sed -n 's/^val appVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG já existe; não sobrescrevo."; exit 0; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists; not overwriting."; exit 0; fi
           gh release create "$TAG" PDFDudu.apk PDFDudu.apk.sha256 --target "$GITHUB_SHA" \
             --title "PDF Dudu $V (build $N)" \
-            --notes "Instala a PDFDudu.apk no Android." --latest
+            --notes "Download PDFDudu.apk on your Android phone and open it to install. It updates the existing app and keeps your settings. Signing certificate SHA-256: 6dcd89d070c51adcfd01b229583df3264c2acceae9769ec10212f243440420a8" --latest
